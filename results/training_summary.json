@@ -1,0 +1,56 @@
+{
+  "benchmark": {
+    "note": "skipped; pre-benchmarked at 14.85s/epoch"
+  },
+  "n_members": 3,
+  "max_epochs": 10,
+  "threads_per_worker": 2,
+  "member_logs": [
+    {
+      "member_idx": 0,
+      "seed": 42,
+      "best_val_f1": 0.7544681705008539,
+      "epochs_run": 9,
+      "mean_epoch_s": 138.16133810000287,
+      "total_time_s": 4829.37185320002,
+      "n_train_windows": 4013,
+      "ckpt_path": "C:\\dev\\SenseFusion\\checkpoints\\member_0.pt"
+    },
+    {
+      "member_idx": 1,
+      "seed": 43,
+      "best_val_f1": 0.7485419680941722,
+      "epochs_run": 9,
+      "mean_epoch_s": 137.9469178555559,
+      "total_time_s": 4827.565483800019,
+      "n_train_windows": 4013,
+      "ckpt_path": "C:\\dev\\SenseFusion\\checkpoints\\member_1.pt"
+    },
+    {
+      "member_idx": 2,
+      "seed": 44,
+      "best_val_f1": 0.7232105750925047,
+      "epochs_run": 9,
+      "mean_epoch_s": 138.0937749999834,
+      "total_time_s": 4830.278302400024,
+      "n_train_windows": 4013,
+      "ckpt_path": "C:\\dev\\SenseFusion\\checkpoints\\member_2.pt"
+    }
+  ],
+  "ensemble_wall_seconds": 4830.28,
+  "reliability_calibration_wall_seconds": 233.86,
+  "total_wall_seconds": 5064.14,
+  "bundle_size_mb": 4.14,
+  "calibration": {
+    "temperature": 1.6382743120193481,
+    "val_ece_before": 0.1695267353666785,
+    "val_ece_after": 0.14523450643927963,
+    "conformal_q": {
+      "HAND": 2.010277032852173,
+      "CHEST": 2.145507574081421,
+      "ANKLE": 1.6353223323822021,
+      "HR": 1.8238452672958374
+    },
+    "abstain_entropy_threshold": 1.6454648971557617
+  }
+}

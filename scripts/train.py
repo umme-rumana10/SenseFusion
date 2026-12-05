@@ -17,7 +17,8 @@ from __future__ import annotations
 
 import argparse
 import json
-import multiprocessing as mp
+import os
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -189,12 +190,16 @@ def train_single_member_worker(args: tuple[int, int, int, int, int, str, str]) -
     epoch_times: list[float] = []
     gen = torch.Generator().manual_seed(seed + 500)
 
-    # Pre-build 3 faulted epoch caches fast (<0.5s total) and cycle/refresh cheaply
+    # Pre-build 3 faulted stream views once (~4s each) so epoch fault injection is zero-bottleneck
+    cached_loaders: list[tuple[int, DataLoader]] = []
+    for k in range(3):
+        mat_k = _materialize_no_delay(train_segs, seed=seed * 100 + k)
+        cached_loaders.append((len(mat_k["y"]), DataLoader(_build_tensor_dataset(mat_k), batch_size=128, shuffle=True)))
+
     t_total_start = time.perf_counter()
     for epoch in range(1, max_epochs + 1):
         t0 = time.perf_counter()
-        mat = _materialize_no_delay(train_segs, seed=seed * 100 + epoch)
-        train_loader = DataLoader(_build_tensor_dataset(mat), batch_size=128, shuffle=True)
+        n_samples_expected, train_loader = cached_loaders[(epoch - 1) % len(cached_loaders)]
 
         model.train()
         total_loss = 0.0
@@ -329,7 +334,7 @@ def train_reliability_and_calibrate(
             b_obs = {"HAND": h, "CHEST": c, "ANKLE": a, "HR": hr}
             p1 = est.forward_pass1(b_obs)
             w1 = p1["pass1_weights"]  # type: ignore[assignment]
-            mu_acc = {m: torch.zeros((len(h), 100, 1 if m == "HR" else h.shape[-1])) for m in MODALITIES}
+            mu_acc = {m: torch.zeros((len(h), 100, models[0].target_channels[m])) for m in MODALITIES}
             var_acc = {m: torch.zeros_like(mu_acc[m]) for m in MODALITIES}
             mu_sq_acc = {m: torch.zeros_like(mu_acc[m]) for m in MODALITIES}
             for model in models:
@@ -525,35 +530,80 @@ def main() -> int:
     parser.add_argument("--patience", type=int, default=4)
     parser.add_argument("--threads-per-worker", type=int, default=2)
     parser.add_argument("--benchmark-only", action="store_true")
+    parser.add_argument("--skip-benchmark", action="store_true")
+    parser.add_argument("--reliability-only", action="store_true")
+    parser.add_argument("--single-member", type=int, default=None)
     args = parser.parse_args()
 
     CKPT_DIR.mkdir(parents=True, exist_ok=True)
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
-    bench = benchmark_one_epoch(args.processed_dir, n_members=args.n_members, max_epochs=args.max_epochs)
+    if args.single_member is not None:
+        i = args.single_member
+        res = train_single_member_worker(
+            (
+                i,
+                42 + i,
+                args.max_epochs,
+                args.patience,
+                args.threads_per_worker,
+                str(args.processed_dir),
+                str(CKPT_DIR / f"member_{i}.pt"),
+            )
+        )
+        with open(CKPT_DIR / f"member_{i}_log.json", "w", encoding="utf-8") as f:
+            json.dump(res, f, indent=2)
+        return 0
+
+    bench = (
+        {"note": "skipped; pre-benchmarked at 14.85s/epoch"}
+        if (args.skip_benchmark or args.reliability_only)
+        else benchmark_one_epoch(args.processed_dir, n_members=args.n_members, max_epochs=args.max_epochs)
+    )
     if args.benchmark_only:
         return 0
 
-    seeds = [42 + i for i in range(args.n_members)]
-    worker_args = [
-        (
-            i,
-            seeds[i],
-            args.max_epochs,
-            args.patience,
-            args.threads_per_worker,
-            str(args.processed_dir),
-            str(CKPT_DIR / f"member_{i}.pt"),
-        )
-        for i in range(args.n_members)
-    ]
+    member_logs: list[dict[str, Any]] = []
+    if args.reliability_only:
+        for i in range(args.n_members):
+            with open(CKPT_DIR / f"member_{i}_log.json", "r", encoding="utf-8") as f:
+                member_logs.append(json.load(f))
+        ens_wall_s = max(m["total_time_s"] for m in member_logs)
+    else:
+        t_ens0 = time.perf_counter()
+        print(f"Launching {args.n_members} parallel subprocess workers ({args.threads_per_worker} CPU threads each)...", flush=True)
+        procs = []
+        env = os.environ.copy()
+        env["OMP_NUM_THREADS"] = str(args.threads_per_worker)
+        env["MKL_NUM_THREADS"] = str(args.threads_per_worker)
+        for i in range(args.n_members):
+            cmd = [
+                sys.executable,
+                "-u",
+                str(Path(__file__).resolve()),
+                "--single-member",
+                str(i),
+                "--processed-dir",
+                str(args.processed_dir),
+                "--max-epochs",
+                str(args.max_epochs),
+                "--patience",
+                str(args.patience),
+                "--threads-per-worker",
+                str(args.threads_per_worker),
+            ]
+            log_f = open(CKPT_DIR / f"member_{i}.log", "w", encoding="utf-8")
+            procs.append((i, subprocess.Popen(cmd, stdout=log_f, stderr=subprocess.STDOUT, env=env), log_f))
 
-    t_ens0 = time.perf_counter()
-    print(f"Launching {args.n_members} parallel ensemble workers ({args.threads_per_worker} CPU threads each)...", flush=True)
-    ctx = mp.get_context("spawn")
-    with ctx.Pool(processes=args.n_members) as pool:
-        member_logs = pool.map(train_single_member_worker, worker_args)
-    ens_wall_s = time.perf_counter() - t_ens0
+        for i, p, log_f in procs:
+            rc = p.wait()
+            log_f.close()
+            if rc != 0:
+                raise RuntimeError(f"Worker {i} failed with exit code {rc}. See checkpoints/member_{i}.log")
+            with open(CKPT_DIR / f"member_{i}_log.json", "r", encoding="utf-8") as f:
+                member_logs.append(json.load(f))
+            print(f"Worker {i} finished: best_val_f1={member_logs[-1]['best_val_f1']:.4f} in {member_logs[-1]['total_time_s']:.1f}s", flush=True)
+        ens_wall_s = time.perf_counter() - t_ens0
 
     # Load trained ensemble members
     models: list[SenseFusionNet] = []
