@@ -1,0 +1,27 @@
+# Data & checkpoints (never commit)
+data/
+checkpoints/
+
+# Python / venv
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+
+# Large model / binary artifacts
+*.pt
+*.pth
+*.onnx
+*.npz
+*.npy
+*.zip
+*.dat
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

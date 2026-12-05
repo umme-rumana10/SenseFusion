@@ -1,0 +1,11 @@
+torch>=2.2.0
+numpy>=1.26.0
+pandas>=2.1.0
+scipy>=1.11.0
+scikit-learn>=1.4.0
+matplotlib>=3.8.0
+plotly>=5.18.0
+streamlit>=1.32.0
+pytest>=8.0.0
+requests>=2.31.0
+pypdf>=4.0.0
