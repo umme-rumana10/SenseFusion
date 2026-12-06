@@ -70,6 +70,7 @@ STATE_COLORS = {
 
 @st.cache_resource
 def load_inferencer_and_data() -> tuple[SenseFusionInferencer, list[dict[str, Any]], list[str]]:
+    torch.set_num_threads(1)
     if not CKPT_PATH.exists():
         raise FileNotFoundError(
             f"Trained checkpoint bundle not found at {CKPT_PATH}. Run scripts/train.py first."
@@ -390,17 +391,18 @@ def main() -> None:
                 st_m,
                 rel_m,
             )
-            st.plotly_chart(fig, use_container_width=True)
+            st.plotly_chart(fig, key=f"chart_{mod}", width="stretch")
 
     # --- EVENT LOG ---
     st.subheader("State Transition & Recalibration Event Log")
     if st.session_state.event_log:
-        st.dataframe(st.session_state.event_log[-15:][::-1], use_container_width=True)
+        st.dataframe(st.session_state.event_log[-15:][::-1], width="stretch")
     else:
         st.caption("No state transitions yet — all modalities operating normally.")
 
     if st.session_state.playing:
-        if cur_step + 1 < len(win_idx_list):
+        scripted_done = bool(st.session_state.scripted_mode and cur_step >= 25)
+        if not scripted_done and (cur_step + 1) < len(win_idx_list):
             time.sleep(speed_s)
             st.session_state.step_cursor += 1
             st.rerun()
