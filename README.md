@@ -19,9 +19,9 @@ flowchart LR
     P1 --> LOO["3-Member SenseFusionNet<br/>Leave-One-Out Cross-Modal Decoders<br/>(mu_hat, logvar_hat from M \ {m})"]
     LOO --> P2["Pass 2: ResidualReliabilityScorer<br/>(+2 cross-modal residual features -> r^(2), fault_cls)"]
     P2 --> FSM["Per-Modality State Machine<br/>OBSERVED -> DEGRADED -> INFERRED -> RECALIBRATING"]
-    FSM -->|"Provenance tag: observed / degraded / inferred"| ENS["Weighted Ensemble + Temp Scaling (T=1.577)<br/>+ Split-Conformal 90% Bands"]
-    ENS -->|"H[p] > 1.616"| ABS["ABSTAIN ('cannot reliably infer')"]
-    ENS -->|"H[p] <= 1.616"| ACT["Activity Prediction + Discounted Confidence"]
+    FSM -->|"Provenance tag: observed / degraded / inferred"| ENS["Weighted Ensemble + Temp Scaling (T=1.475)<br/>+ Split-Conformal 90% Bands"]
+    ENS -->|"H[p] > 1.584"| ABS["ABSTAIN ('cannot reliably infer')"]
+    ENS -->|"H[p] <= 1.584"| ACT["Activity Prediction + Discounted Confidence"]
 ```
 
 ---
@@ -54,9 +54,9 @@ SenseFusion uses the **UCI MHEALTH (Mobile HEALTH)** dataset (`10` subjects, `12
 
 - **Subject-Wise Split & Windowing:** `2.0 s` (`100` samples @ `50 Hz`), **50% overlap** (`stride = 50`) for Train/Val/Test evaluation (`stride = 25–50` for live dashboard replay); null/transient class `0` excluded (`10,955` train / `3,370` val / `3,352` test transient windows dropped):
 - **Train (`[1, 2, 3, 4, 5, 6]`):** `4,013` windows (`12/12` activities)
-- **Validation (`[7, 8]`):** `1,296` windows (`12/12` activities) — used exclusively for early stopping, temperature scaling, split-conformal quantiles, and abstention threshold
+- **Validation (`[7, 8]`):** `1,296` windows (`12/12` activities) — used exclusively for early stopping, `drift_prob_threshold` selection (`0.960`, Val healthy drift false-alarm rate `0.0166`), temperature scaling (`T = 1.4749`), split-conformal quantiles, and abstention threshold (`1.5837`)
 - **Test (`[9, 10]`):** `1,315` windows (`666` Subject 9 + `649` Subject 10; `12/12` activities; `2,626` replay windows at `stride=25`)
-- **Trained Bundle (`checkpoints/sensefusion_bundle.pt`):** `4.14 MB`, 3 ensemble members (early stopping at epoch `9`, best Val macro-F1: `0.7545`, `0.7485`, `0.7232`, total wall time `5083.44 s` on CPU).
+- **Trained Bundle (`checkpoints/sensefusion_bundle.pt`):** `4.14 MB`, 3 ensemble members (early stopping at epoch `9`, best Val macro-F1: `0.7545`, `0.7485`, `0.7232`, total training + calibration wall time `4903.71 s` on CPU).
 
 ---
 
@@ -64,50 +64,57 @@ SenseFusion uses the **UCI MHEALTH (Mobile HEALTH)** dataset (`10` subjects, `12
 
 All test inference runs **zero-oracle** (masks and states come strictly from `TwoPassReliabilityEstimator` and `MultimodalStateManager`), and fault scenarios use **unseen evaluation severities** (`UNSEEN_EVAL_SEVERITIES`) not used during training (`DELAY` omitted per scope cut).
 
+> **Important Comparison Caveat (Oracle Baselines):** In Section 5.1, the `zero_fill`, `last_hold`, and `linear_interp` baselines have **oracle knowledge of which modality failed** (`faulted_mods` is passed directly to [`_naive_imputation_baselines`](file:///C:/dev/SenseFusion/scripts/evaluate.py#L186-L249) while remaining sensors keep weight `1.0`), and `linear_interp` also reads sample `0` of the next window (non-causal). SenseFusion receives zero ground-truth masks or fault labels.
+
 ### 5.1 Scenario Accuracy, Per-Subject Breakdown, Calibration & Baselines
 
-| Scenario | SenseFusion Acc (Macro-F1) | Selective Acc (Abstain %) | Subj 9 Acc | Subj 10 Acc | Test ECE | `zero_fill` Acc | `last_hold` Acc | `linear_interp` Acc | Mean Imp. RMSE (SF vs Best Base) |
+Validation-only drift thresholding (`drift_prob_threshold = 0.960`) plus requiring residual agreement and persistence (`n_drift_infer = 5`, `drift_recon_z_thresh = 2.0`) before moving `DRIFT` from `DEGRADED` to `INFERRED` raised Healthy Test accuracy from `0.7939` to **`0.8700`** and `drift` detection precision from `0.3142` to **`0.4451`**, though oracle single-modality baselines still win where false residual/drift alarms still occur.
+
+| Scenario | SenseFusion Acc (Macro-F1) | Selective Acc (Abstain %) | Subj 9 Acc | Subj 10 Acc | Test ECE | `zero_fill` Acc *(oracle)* | `last_hold` Acc *(oracle)* | `linear_interp` Acc *(oracle, non-causal)* | Mean Imp. RMSE (SF vs Best Base) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `healthy` | 0.7939 (0.7533) | 0.8747 (12.0%) | 0.7688 | 0.8197 | 0.1171 | — | — | — | — |
-| `dropout_HAND` | 0.8015 (0.7842) | 0.8401 (12.5%) | 0.7538 | 0.8505 | 0.1138 | 0.8076 | 0.8312 | **0.8373** | **0.8210** vs 0.8975 |
-| `dropout_CHEST` | **0.8046** (0.7692) | 0.8603 (16.2%) | 0.7778 | 0.8320 | 0.1159 | 0.7620 | 0.7871 | 0.7924 | **0.9239** vs 1.0706 |
-| `dropout_ANKLE` | 0.7833 (0.7679) | 0.8924 (19.5%) | 0.8453 | 0.7196 | 0.1624 | **0.9346** | 0.9171 | 0.9103 | **0.8952** vs 0.9823 |
-| `dropout_HR` | 0.7871 (0.7479) | 0.8080 (3.0%) | 0.7658 | 0.8089 | 0.1038 | 0.9049 | **0.9103** | 0.9095 | 0.6329 vs **0.6312** |
-| `pair_HAND_HR` | 0.7848 (0.7705) | 0.7901 (3.3%) | 0.7252 | 0.8459 | 0.0945 | 0.7802 | 0.7977 | **0.8099** | **0.7262** vs 0.7790 |
-| `pair_CHEST_ANKLE` | **0.7696** (0.7546) | **0.9329** (27.5%) | 0.8423 | 0.6949 | 0.1765 | 0.5833 | 0.6289 | 0.6373 | **0.9443** vs 1.0312 |
-| `pair_HAND_ANKLE` | **0.7544** (0.7622) | **0.8137** (21.2%) | 0.8288 | 0.6780 | 0.1408 | 0.5749 | 0.6342 | 0.6578 | **0.8639** vs 0.9446 |
-| `noise_HAND_unseen` | 0.7954 (0.7768) | 0.8368 (12.4%) | 0.7523 | 0.8398 | 0.1073 | 0.8076 | 0.8373 | **0.8395** | **0.8209** vs 0.9268 |
-| `noise_CHEST_subtle` | 0.7932 (0.7524) | 0.8694 (13.2%) | 0.7688 | 0.8182 | 0.1106 | 0.7620 | 0.8395 | **0.8464** | **0.9239** vs 1.0479 |
-| `noise_HR_unseen` | 0.7878 (0.7492) | 0.8274 (5.2%) | 0.7673 | 0.8089 | 0.1120 | 0.8707 | 0.9004 | **0.9103** | 0.6329 vs **0.6312** |
-| `stuck_ANKLE_unseen` | 0.7833 (0.7679) | 0.8924 (19.5%) | 0.8453 | 0.7196 | 0.1624 | **0.9346** | 0.8738 | 0.8760 | **0.8952** vs 0.9823 |
-| `drift_HAND_unseen` | 0.7977 (0.7791) | 0.8399 (12.6%) | 0.7538 | 0.8428 | 0.1058 | 0.8076 | **0.8662** | 0.8646 | **0.8209** vs 0.9268 |
-| `drift_HR_unseen` | 0.7878 (0.7511) | 0.8274 (5.3%) | 0.7688 | 0.8074 | 0.1147 | 0.8707 | 0.9027 | **0.9049** | 0.6329 vs **0.6312** |
-| `mixed_HAND_drop_CHEST_noise` | **0.7399** (0.7260) | **0.7895** (17.3%) | 0.6892 | 0.7920 | 0.1006 | 0.6821 | 0.6449 | 0.6555 | **0.8803** vs 1.0162 |
+| `healthy` | **0.8700** (0.8431) | 0.9307 (10.0%) | 0.8514 | 0.8891 | 0.1267 | — | — | — | — |
+| `dropout_HAND` | 0.8304 (0.8140) | 0.8708 (9.4%) | 0.7628 | 0.8998 | 0.1143 | 0.8084 | 0.8319 | **0.8380** | **0.8209** vs 0.8975 |
+| `dropout_CHEST` | **0.8129** (0.7799) | 0.8628 (12.4%) | 0.7883 | 0.8382 | 0.1011 | 0.7620 | 0.7871 | 0.7924 | **0.9239** vs 1.0706 |
+| `dropout_ANKLE` | 0.8814 (0.8856) | 0.9382 (12.6%) | 0.9625 | 0.7982 | 0.1461 | **0.9338** | 0.9163 | 0.9095 | **0.8959** vs 0.9823 |
+| `dropout_HR` | 0.8601 (0.8330) | 0.8886 (4.4%) | 0.8423 | 0.8783 | 0.0838 | 0.9049 | **0.9095** | **0.9095** | 0.6329 vs **0.6312** |
+| `pair_HAND_HR` | **0.8205** (0.8066) | 0.8300 (2.1%) | 0.7523 | 0.8906 | 0.0800 | 0.7795 | 0.7977 | 0.8091 | **0.7259** vs 0.7790 |
+| `pair_CHEST_ANKLE` | **0.7894** (0.7760) | 0.9303 (23.6%) | 0.8589 | 0.7180 | 0.1676 | 0.5856 | 0.6312 | 0.6388 | **0.9443** vs 1.0312 |
+| `pair_HAND_ANKLE` | **0.7901** (0.7973) | 0.8261 (12.5%) | 0.8559 | 0.7227 | 0.1209 | 0.5757 | 0.6350 | 0.6586 | **0.8643** vs 0.9446 |
+| `noise_HAND_unseen` | 0.8312 (0.8148) | 0.8739 (9.5%) | 0.7658 | 0.8983 | 0.1156 | 0.8084 | 0.8373 | **0.8403** | **0.8209** vs 0.9268 |
+| `noise_CHEST_subtle` | **0.8692** (0.8424) | 0.9273 (10.0%) | 0.8468 | 0.8921 | 0.1287 | 0.7620 | 0.8395 | 0.8464 | **0.9239** vs 1.0479 |
+| `noise_HR_unseen` | 0.8616 (0.8344) | 0.9067 (6.3%) | 0.8453 | 0.8783 | 0.1096 | 0.8715 | 0.9004 | **0.9103** | 0.6329 vs **0.6312** |
+| `stuck_ANKLE_unseen` | 0.8814 (0.8856) | 0.9382 (12.6%) | 0.9625 | 0.7982 | 0.1461 | **0.9338** | 0.8738 | 0.8760 | **0.8959** vs 0.9823 |
+| `drift_HAND_unseen` | 0.8388 (0.8212) | 0.8833 (11.4%) | 0.7763 | 0.9029 | 0.1215 | 0.8084 | **0.8662** | 0.8639 | **0.8209** vs 0.9268 |
+| `drift_HR_unseen` | 0.8616 (0.8356) | 0.9241 (8.8%) | 0.8453 | 0.8783 | 0.1311 | 0.8715 | 0.9027 | **0.9049** | 0.6329 vs **0.6312** |
+| `mixed_HAND_drop_CHEST_noise` | **0.7407** (0.7269) | 0.7887 (15.1%) | 0.6907 | 0.7920 | 0.0848 | 0.6821 | 0.6433 | 0.6570 | **0.8803** vs 1.0162 |
+
+- **Where SenseFusion Wins (`6 / 14` fault scenarios):** Multi-sensor and chest-degradation scenarios (`pair_CHEST_ANKLE` `0.7894` vs `0.6388`, `pair_HAND_ANKLE` `0.7901` vs `0.6586`, `mixed_HAND_drop_CHEST_noise` `0.7407` vs `0.6821`, `dropout_CHEST` `0.8129` vs `0.7924`, `noise_CHEST_subtle` `0.8692` vs `0.8464`, `pair_HAND_HR` `0.8205` vs `0.8091`), plus lower IMU signal reconstruction RMSE on all `HAND`/`CHEST`/`ANKLE` scenarios.
+- **Where Oracle Baselines Win (`8 / 14` fault scenarios):** `dropout_ANKLE` (`0.8814` vs `0.9338` `zero_fill`), `stuck_ANKLE_unseen` (`0.8814` vs `0.9338` `zero_fill`, though SenseFusion beats `last_hold=0.8738` and `linear_interp=0.8760`), `dropout_HR` (`0.8601` vs `0.9095`), `noise_HR_unseen` (`0.8616` vs `0.9103`), `drift_HR_unseen` (`0.8616` vs `0.9049`), `dropout_HAND` (`0.8304` vs `0.8380`), `noise_HAND_unseen` (`0.8312` vs `0.8403`), and `drift_HAND_unseen` (`0.8388` vs `0.8662`), as well as HR reconstruction RMSE (`0.6329` vs `0.6312`). **SenseFusion is NOT generally superior to oracle imputation baselines.**
 
 ### 5.2 Calibration, Risk-Coverage, Fault Detection & Recovery (`results/*.json`)
-- **Temperature Scaling (`T = 1.5765`):** Reduced Validation ECE from `0.1308` to `0.1055`. On healthy Test (`9, 10`), uncalibrated ECE was `0.0775` and post-scaling ECE was `0.1171` (cross-subject shift: Test predictions were already slightly underconfident relative to Validation).
-- **Split-Conformal 90% Interval Coverage (`alpha = 0.10`, multipliers `HAND=2.0155, CHEST=2.1490, ANKLE=1.6406, HR=1.8203`):**
-  - Across most scenarios and modalities, empirical Test coverage meets or exceeds `90%` (`0.9006`–`0.9666`), but `CHEST` undercovers slightly below nominal `0.90` on `dropout_ANKLE` (`0.8852`), `stuck_ANKLE_unseen` (`0.8852`), `pair_CHEST_ANKLE` (`0.8851`), and `pair_HAND_HR` (`0.8961`):
+- **Temperature Scaling (`T = 1.4749`) — Calibration Worsened on Test:** Temperature scaling lowered Validation ECE (`0.0734 -> 0.0564`), **but worsened Healthy Test ECE from `0.0775` (before) to `0.1267` (after)** (`Subject 9: 0.1300`, `Subject 10: 0.1802`) because Test predictions were already slightly underconfident relative to Validation, so dividing logits by `T = 1.4749` increased underconfidence.
+- **Split-Conformal 90% Interval Coverage (`alpha = 0.10`, multipliers `HAND=2.0155, CHEST=2.14897, ANKLE=1.6406, HR=1.8203`):**
+  - Across most scenarios and modalities, empirical Test coverage meets or exceeds `90%` (`0.9009`–`0.9678`), but **`CHEST` undercovers below nominal `0.90`** on `dropout_ANKLE` (`0.8856`), `stuck_ANKLE_unseen` (`0.8856`), `pair_CHEST_ANKLE` (`0.8853`), and `pair_HAND_HR` (`0.8961`):
 
 | Scenario | `HAND` Cov | `CHEST` Cov | `ANKLE` Cov | `HR` Cov | Mean Cov |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| `healthy` | 0.9363 | 0.9164 | 0.9295 | 0.9600 | 0.9356 |
-| `dropout_HAND` | 0.9361 | 0.9141 | 0.9271 | 0.9606 | 0.9345 |
-| `dropout_CHEST` | 0.9280 | 0.9164 | 0.9194 | 0.9560 | 0.9300 |
-| `dropout_ANKLE` | 0.9437 | **0.8852** | 0.9295 | 0.9617 | 0.9300 |
-| `dropout_HR` | 0.9334 | 0.9077 | 0.9260 | 0.9600 | 0.9318 |
-| `pair_HAND_HR` | 0.9334 | **0.8961** | 0.9206 | 0.9605 | 0.9277 |
-| `pair_CHEST_ANKLE` | 0.9365 | **0.8851** | 0.9195 | 0.9592 | 0.9251 |
-| `pair_HAND_ANKLE` | 0.9433 | 0.9098 | 0.9265 | 0.9666 | 0.9366 |
-| `noise_HAND_unseen` | 0.9361 | 0.9140 | 0.9275 | 0.9607 | 0.9346 |
-| `noise_CHEST_subtle` | 0.9339 | 0.9164 | 0.9303 | 0.9595 | 0.9350 |
-| `noise_HR_unseen` | 0.9370 | 0.9205 | 0.9340 | 0.9601 | 0.9379 |
-| `stuck_ANKLE_unseen` | 0.9437 | **0.8852** | 0.9295 | 0.9617 | 0.9300 |
-| `drift_HAND_unseen` | 0.9361 | 0.9153 | 0.9279 | 0.9609 | 0.9351 |
-| `drift_HR_unseen` | 0.9347 | 0.9132 | 0.9306 | 0.9600 | 0.9346 |
-| `mixed_HAND_drop_CHEST_noise` | 0.9283 | 0.9141 | 0.9006 | 0.9546 | 0.9244 |
-- **Risk-Coverage (`results/risk_coverage.json`):** Selective accuracy rises monotonically as high-entropy samples abstain: `78.43%` (100% coverage) → `85.94%` (84.1% coverage) → `95.11%` (52.4% coverage) → `99.29%` (10.0% coverage).
-- **Unseen-Severity Fault Detection (`results/detection.json`):** Binary Fault F1 = **`0.8925`**, Macro-F1 = **`0.7161`**, Mean Detection Delay = **`0.1297` windows / `0.130 s`** (`748` detected events). Per-class F1: `healthy=0.9602`, `dropout=0.9999`, `stuck=0.9991`, `noise=0.8937`, `drift=0.4440` (`P=0.3142, R=0.7561`).
+| `healthy` | 0.9349 | 0.9168 | 0.9270 | 0.9607 | 0.9349 |
+| `dropout_HAND` | 0.9349 | 0.9145 | 0.9228 | 0.9606 | 0.9332 |
+| `dropout_CHEST` | 0.9280 | 0.9168 | 0.9197 | 0.9560 | 0.9301 |
+| `dropout_ANKLE` | 0.9424 | **0.8856** | 0.9275 | 0.9632 | 0.9297 |
+| `dropout_HR` | 0.9319 | 0.9077 | 0.9238 | 0.9607 | 0.9310 |
+| `pair_HAND_HR` | 0.9322 | **0.8961** | 0.9193 | 0.9606 | 0.9270 |
+| `pair_CHEST_ANKLE` | 0.9363 | **0.8853** | 0.9196 | 0.9592 | 0.9251 |
+| `pair_HAND_ANKLE` | 0.9410 | 0.9110 | 0.9221 | 0.9678 | 0.9355 |
+| `noise_HAND_unseen` | 0.9349 | 0.9143 | 0.9230 | 0.9608 | 0.9333 |
+| `noise_CHEST_subtle` | 0.9322 | 0.9168 | 0.9277 | 0.9602 | 0.9342 |
+| `noise_HR_unseen` | 0.9352 | 0.9205 | 0.9300 | 0.9607 | 0.9366 |
+| `stuck_ANKLE_unseen` | 0.9424 | **0.8856** | 0.9275 | 0.9632 | 0.9297 |
+| `drift_HAND_unseen` | 0.9349 | 0.9156 | 0.9235 | 0.9610 | 0.9337 |
+| `drift_HR_unseen` | 0.9331 | 0.9154 | 0.9283 | 0.9607 | 0.9344 |
+| `mixed_HAND_drop_CHEST_noise` | 0.9283 | 0.9145 | 0.9009 | 0.9546 | 0.9246 |
+- **Risk-Coverage (`results/risk_coverage.json`):** Selective accuracy rises monotonically as high-entropy samples abstain: `83.59%` (`100%` coverage) → `90.72%` (`84.1%` coverage) → `96.13%` (`52.4%` coverage) → `99.65%` (`10.0%` coverage).
+- **Unseen-Severity Fault Detection (`results/detection.json`):** Binary Fault F1 = **`0.9210`**, Macro-F1 = **`0.7209`**, Mean Window-Hop Delay = **`0.0326` windows / `0.0326 s`** (measured from the first `2.0 s` window overlapping `[onset, end)`), Mean Physical Onset-to-Emission Latency = **`1.6124 s`** (`645` detected events, `2,161` unflagged events). Per-class F1: `healthy=0.9735` (`P=0.9683, R=0.9786`), `dropout=0.9999` (`P=1.0000, R=0.9998`), `stuck=0.9991` (`P=0.9981, R=1.0000`), `noise=0.8990` (`P=0.9922, R=0.8218`), `drift=0.4540` (**`P=0.4451, R=0.4632`** — **do NOT rely on this model for drift detection**).
 - **Recovery (`results/recovery.json`):** `HAND` outage (`steps 4–10`) transitions `OBSERVED -> INFERRED -> RECALIBRATING (steps 11–12) -> OBSERVED (step 13+)`, with `mean_post_restore_rmse = 0.0708`.
 
 ### 5.3 Figures (`results/figures/`)
@@ -131,7 +138,7 @@ python -m venv .venv
 # 2. Verify dataset download, splits, and subject x activity matrix
 .\.venv\Scripts\python.exe scripts/data_summary.py
 
-# 3. Run full unit & guardrail test suite (30 tests)
+# 3. Run full unit & guardrail test suite (31 tests)
 .\.venv\Scripts\python.exe -m pytest tests/ -v
 
 # 4. (Optional) Re-train 3-member ensemble + 2-pass reliability + calibration
@@ -139,7 +146,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe scripts/train.py --n-members 3 --max-epochs 10 --threads-per-worker 2
 
 # 5. Run full zero-oracle evaluation & regenerate results/*.json + results/figures/*.png
-.\.venv\Scripts\python.exe scripts/evaluate.py --split test --n-workers 4
+.\.venv\Scripts\python.exe scripts/evaluate.py --split test --n-workers 5
 
 # 6. Launch interactive Streamlit + Plotly replay dashboard
 .\.venv\Scripts\streamlit.exe run app/dashboard.py
@@ -148,9 +155,9 @@ python -m venv .venv
 ---
 
 ## 7. Honest Limitations & Where Baselines Win
-1. **Small Val/Test Subject Counts:** Validation (`[7, 8]`) and Test (`[9, 10]`) contain **only 2 subjects each**, limiting statistical diversity for cross-subject calibration and interval generalization.
-2. **Null Class Excluded & 50% Overlapping Windows:** The null/transient class (`activityID == 0`) was excluded (`10,955` train / `3,370` val / `3,352` test windows dropped), and training/validation/evaluation windows overlap by **50%** (`stride = 50` on `100`-sample `2.0 s` windows), meaning consecutive evaluation windows share 1 second of context.
+1. **Small Val/Test Subject Counts:** Validation (`[7, 8]`) and Test (`[9, 10]`) contain **only 2 subjects each**, limiting statistical diversity for cross-subject calibration (`T` worsened Test ECE from `0.0775` to `0.1267`) and conformal interval generalization (`CHEST` undercovers down to `0.8853`).
+2. **Null Class Excluded & 50% Overlapping Windows:** The null/transient class (`activityID == 0`) was excluded (`10,955` train / `3,370` val / `3,352` test transient windows dropped), and training/validation/evaluation windows overlap by **50%** (`stride = 50` on `100`-sample `2.0 s` windows), meaning consecutive evaluation windows share 1 second of context.
 3. **Simulated Failures Only:** All sensor faults (`DROPOUT`, `NOISE`, `STUCK`, `DRIFT`) are synthetically injected onto public MHEALTH streams rather than captured from real hardware sensor failures.
-4. **Cross-Subject False `DRIFT` Alarms (Why Single-Fault Baselines Beat SenseFusion on 9 Scenarios):** On clean Test data, the 3-member ensemble with uniform weights `[1,1,1,1]` achieves **`92.93%`** accuracy. However, Subject `9`/`10` chest/ankle sensor placement offsets produce nonzero cross-modal residuals and causal drift scores that trigger false `DRIFT` classifications (`drift` precision `0.3142`), causing the state machine to needlessly infer healthy `CHEST`/`HAND` windows and reducing `healthy` accuracy to `79.39%`. Consequently, uniform-weight naive baselines (`zero_fill`/`last_hold`/`linear_interp`) outperform SenseFusion on single-modality faults (`dropout_ANKLE`, `dropout_HR`, `noise_HR_unseen`, `drift_HR_unseen`, `stuck_ANKLE_unseen`, `dropout_HAND`, `noise_HAND_unseen`, `drift_HAND_unseen`, and `pair_HAND_HR`), whereas SenseFusion clearly wins on multi-sensor outages (`pair_CHEST_ANKLE`, `pair_HAND_ANKLE`, `mixed_HAND_drop_CHEST_noise`) and `dropout_CHEST`.
-5. **HR/ECG Reconstruction Limits:** Predicting instantaneous 50 Hz ECG waveform phase from IMU motion is physically underdetermined; LOO reconstruction RMSE (`0.6329`) matches `zero_fill` (`0.6312`, z-score mean), reflected honestly by wide uncertainty bands (`coverage = 0.9600`).
+4. **Unreliable `DRIFT` Handling & Remaining False Alarms vs. Oracle Baselines:** While Validation-tuned thresholding (`0.960`) plus residual-gated `DEGRADED -> INFERRED` transitions raised Healthy Test accuracy (`0.7939 -> 0.8700`) and `drift` precision (`0.3142 -> 0.4451`), `drift` F1 remains low (`0.4540`, recall `0.4632`) — **SenseFusion does not reliably handle sensor drift**, and remaining cross-subject false alarms on Test Subjects 9/10 still allow oracle uniform-weight baselines (`zero_fill`/`last_hold`/`linear_interp`, which know `faulted_mods`) to outperform SenseFusion on `8 / 14` single-modality fault scenarios (`dropout_HAND`, `dropout_ANKLE`, `dropout_HR`, `noise_HAND_unseen`, `noise_HR_unseen`, `stuck_ANKLE_unseen`, `drift_HAND_unseen`, `drift_HR_unseen`).
+5. **HR/ECG Reconstruction Limits:** Predicting instantaneous 50 Hz ECG waveform phase from IMU motion is physically underdetermined; LOO reconstruction RMSE (`0.6329`) matches `zero_fill` (`0.6312`, z-score mean), reflected honestly by wide uncertainty bands (`coverage = 0.9607`).
 6. **Scope Cuts:** `DELAY` faults, exhaustive pairwise combinations, 5-member ensemble scaling, int8 quantization, and retrained available-modality-only classifiers were cut to meet the Dec 6 hackathon deadline.

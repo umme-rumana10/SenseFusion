@@ -1,12 +1,12 @@
 {
-  "temperature": 1.576505184173584,
+  "temperature": 1.4749237298965454,
   "conformal_q": {
     "HAND": 2.0154924392700195,
     "CHEST": 2.148974895477295,
     "ANKLE": 1.6406126022338867,
     "HR": 1.8202792406082153
   },
-  "abstain_entropy_threshold": 1.6160526275634766,
+  "abstain_entropy_threshold": 1.5837104320526123,
   "ece_before": {
     "ece": 0.07749193120365361,
     "bins": [
@@ -118,7 +118,7 @@
     ]
   },
   "ece_after": {
-    "ece": 0.1171369438388955,
+    "ece": 0.1266875047874088,
     "bins": [
       {
         "bin_low": 0.0,
@@ -144,86 +144,86 @@
       {
         "bin_low": 0.2,
         "bin_high": 0.26666666666666666,
-        "count": 13,
-        "accuracy": 0.0,
-        "confidence": 0.24194985628128052
+        "count": 12,
+        "accuracy": 0.5,
+        "confidence": 0.24925021827220917
       },
       {
         "bin_low": 0.26666666666666666,
         "bin_high": 0.3333333333333333,
-        "count": 36,
-        "accuracy": 0.05555555555555555,
-        "confidence": 0.3045046925544739
+        "count": 43,
+        "accuracy": 0.2558139534883721,
+        "confidence": 0.29938220977783203
       },
       {
         "bin_low": 0.3333333333333333,
         "bin_high": 0.4,
-        "count": 87,
-        "accuracy": 0.14942528735632185,
-        "confidence": 0.3675464987754822
+        "count": 68,
+        "accuracy": 0.27941176470588236,
+        "confidence": 0.36678728461265564
       },
       {
         "bin_low": 0.4,
         "bin_high": 0.4666666666666667,
-        "count": 94,
-        "accuracy": 0.425531914893617,
-        "confidence": 0.43365490436553955
+        "count": 63,
+        "accuracy": 0.6349206349206349,
+        "confidence": 0.43078261613845825
       },
       {
         "bin_low": 0.4666666666666667,
         "bin_high": 0.5333333333333333,
-        "count": 52,
-        "accuracy": 0.46153846153846156,
-        "confidence": 0.49725764989852905
+        "count": 43,
+        "accuracy": 0.8837209302325582,
+        "confidence": 0.4948313534259796
       },
       {
         "bin_low": 0.5333333333333333,
         "bin_high": 0.6,
-        "count": 60,
-        "accuracy": 0.85,
-        "confidence": 0.5733707547187805
+        "count": 36,
+        "accuracy": 1.0,
+        "confidence": 0.5636811256408691
       },
       {
         "bin_low": 0.6,
         "bin_high": 0.6666666666666666,
-        "count": 73,
-        "accuracy": 0.958904109589041,
-        "confidence": 0.6197190284729004
+        "count": 109,
+        "accuracy": 0.981651376146789,
+        "confidence": 0.6338830590248108
       },
       {
         "bin_low": 0.6666666666666666,
         "bin_high": 0.7333333333333333,
-        "count": 93,
-        "accuracy": 0.8494623655913979,
-        "confidence": 0.7095369696617126
+        "count": 64,
+        "accuracy": 0.8125,
+        "confidence": 0.7076001167297363
       },
       {
         "bin_low": 0.7333333333333333,
         "bin_high": 0.8,
-        "count": 177,
-        "accuracy": 0.864406779661017,
-        "confidence": 0.7590183615684509
+        "count": 221,
+        "accuracy": 0.8733031674208145,
+        "confidence": 0.7739781737327576
       },
       {
         "bin_low": 0.8,
         "bin_high": 0.8666666666666667,
-        "count": 217,
-        "accuracy": 0.9170506912442397,
-        "confidence": 0.8410508632659912
+        "count": 114,
+        "accuracy": 0.8771929824561403,
+        "confidence": 0.8378999829292297
       },
       {
         "bin_low": 0.8666666666666667,
         "bin_high": 0.9333333333333333,
-        "count": 206,
+        "count": 265,
         "accuracy": 1.0,
-        "confidence": 0.8997438549995422
+        "confidence": 0.8944199085235596
       },
       {
         "bin_low": 0.9333333333333333,
         "bin_high": 1.0,
-        "count": 207,
+        "count": 277,
         "accuracy": 1.0,
-        "confidence": 0.9509166479110718
+        "confidence": 0.9586628675460815
       }
     ]
   }

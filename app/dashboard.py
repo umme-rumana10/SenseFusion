@@ -89,12 +89,14 @@ def load_inferencer_and_data() -> tuple[SenseFusionInferencer, list[dict[str, An
     est = TwoPassReliabilityEstimator()
     est.load_state_dict(bundle["reliability_state_dict"])
     cal = bundle["calibration"]
+    drift_thresh = cal.get("drift_prob_threshold")
     inferencer = SenseFusionInferencer(
         ensemble_models=models,
         reliability_estimator=est,
         temperature=float(cal["temperature"]),
         conformal_q=cal["conformal_q"],
         abstain_entropy_threshold=float(cal["abstain_entropy_threshold"]),
+        drift_prob_threshold=float(drift_thresh) if drift_thresh is not None else None,
     )
 
     if not (DEFAULT_PROCESSED_DIR / "test_streams.npz").exists():

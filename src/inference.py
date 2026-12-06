@@ -85,6 +85,7 @@ class SenseFusionInferencer:
         temperature: float = 1.0,
         conformal_q: dict[str, float] | None = None,
         abstain_entropy_threshold: float = 1.65,
+        drift_prob_threshold: float | None = None,
         fsm_config: FSMConfig = FSMConfig(),
         device: torch.device | None = None,
     ) -> None:
@@ -96,6 +97,7 @@ class SenseFusionInferencer:
         self.temperature = float(max(temperature, 1e-3))
         self.conformal_q = conformal_q or {m: 1.645 for m in MODALITIES}
         self.abstain_entropy_threshold = float(abstain_entropy_threshold)
+        self.drift_prob_threshold = drift_prob_threshold
         self.state_manager = MultimodalStateManager(config=fsm_config)
 
     def reset(self) -> None:
@@ -130,8 +132,10 @@ class SenseFusionInferencer:
         # Ensemble forward under w^(1) for cross-modal reconstructions
         recon_means_list: dict[str, list[torch.Tensor]] = {m: [] for m in MODALITIES}
         recon_vars_list: dict[str, list[torch.Tensor]] = {m: [] for m in MODALITIES}
+        cached_latents: list[torch.Tensor] = []
         for model in self.models:
             out1 = model(batch, weights=w1)
+            cached_latents.append(out1["latents"])  # type: ignore[arg-type]
             for mod in MODALITIES:
                 recon_means_list[mod].append(out1["recon_mean"][mod])  # type: ignore[index]
                 recon_vars_list[mod].append(torch.exp(out1["recon_logvar"][mod]))  # type: ignore[index]
@@ -160,7 +164,8 @@ class SenseFusionInferencer:
             batch, recon_mean=ens_recon_mean, recon_logvar=ens_recon_logvar, drift_zscores=drift_z
         )
         rel_vec = p2["reliability"][0].cpu().numpy()  # (4,)
-        fault_logits = p2["fault_logits"][0].cpu().numpy()  # (4, 6)
+        fault_logits = p2["fault_logits"][0]  # (4, 6)
+        fault_probs = F.softmax(fault_logits, dim=-1).cpu().numpy()
 
         # Advance per-modality FSMs and build final fusion weights from FSM outputs
         fsm_weights = []
@@ -173,13 +178,26 @@ class SenseFusionInferencer:
         events: list[dict[str, Any]] = []
 
         for m_idx, mod in enumerate(MODALITIES):
-            p_fault = FailureType(int(np.argmax(fault_logits[m_idx])))
+            probs_m = fault_probs[m_idx]
+            raw_cls = int(np.argmax(probs_m))
+            rel_m = float(rel_vec[m_idx])
+            if (
+                self.drift_prob_threshold is not None
+                and raw_cls == int(FailureType.DRIFT)
+                and float(probs_m[raw_cls]) < self.drift_prob_threshold
+            ):
+                # Suppress low-confidence false DRIFT alarm using Validation-tuned threshold
+                masked = probs_m.copy()
+                masked[int(FailureType.DRIFT)] = -1.0
+                raw_cls = int(np.argmax(masked))
+                rel_m = max(rel_m, float(probs_m[int(FailureType.HEALTHY)] + 0.85 * probs_m[int(FailureType.DRIFT)]))
+            p_fault = FailureType(raw_cls)
             step_out = self.state_manager.step_modality(
                 modality=mod,
                 observed_window=obs_np[mod],
                 recon_mean=ens_recon_mean_np[mod],
                 recon_std=ens_recon_std_np[mod],
-                reliability=float(rel_vec[m_idx]),
+                reliability=rel_m,
                 pred_fault=p_fault,
             )
             states[mod] = step_out.state
@@ -199,9 +217,16 @@ class SenseFusionInferencer:
         )
 
         # Ensemble classification under FSM-derived weights + temperature scaling
+        # Reuse Pass 1 per-modality latents whenever w_final only keeps a subset of (w1 > 0)
+        can_reuse_latents = bool(torch.all((w_final > 0.0) <= (w1 > 0.0)).item())
+        active_final = (w_final > 0.0).float().unsqueeze(-1)
         member_probs = []
-        for model in self.models:
-            logits_k = model.classify_only(batch, weights=w_final)
+        for model, lat1 in zip(self.models, cached_latents):
+            if can_reuse_latents:
+                z_fused, _ = model.fuse_latents(lat1 * active_final, w_final, exclude_idx=None)
+                logits_k = model.classifier(z_fused)
+            else:
+                logits_k = model.classify_only(batch, weights=w_final)
             scaled_logits = logits_k / self.temperature
             member_probs.append(F.softmax(scaled_logits, dim=-1))
 
@@ -293,15 +318,17 @@ def compute_detection_metrics(
     bin_pred = (y_pred_faults != int(FailureType.HEALTHY)).astype(int)
     binary_f1 = float(f1_score(bin_true, bin_pred, zero_division=0))
 
-    # Detection delay in windows & seconds from true FailureEvent onset
+    # Detection delay:
+    # - hop delay (windows / seconds from first overlapping window)
+    # - onset-to-emission latency (seconds from ev.onset to end of first detected 2s window)
     delays_win: list[int] = []
     delays_sec: list[float] = []
+    onset_latencies_s: list[float] = []
     missed_events = 0
     if events is not None and window_starts is not None:
         for ev in events:
             if ev.failure_type == FailureType.HEALTHY or ev.duration <= 0:
                 continue
-            # Windows overlapping [ev.onset, ev.end)
             overlapping = [
                 w_i
                 for w_i, ws in enumerate(window_starts)
@@ -323,6 +350,8 @@ def compute_detection_metrics(
                 d_win = detected_idx - first_overlap
                 delays_win.append(int(d_win))
                 delays_sec.append(float(d_win * stride_s))
+                emit_sample = int(window_starts[detected_idx]) + window_len
+                onset_latencies_s.append(float(max(0, emit_sample - ev.onset) * DT_50HZ))
 
     return {
         "per_class": per_class,
@@ -330,6 +359,7 @@ def compute_detection_metrics(
         "binary_fault_f1": binary_f1,
         "mean_detection_delay_windows": float(np.mean(delays_win)) if delays_win else None,
         "mean_detection_delay_seconds": float(np.mean(delays_sec)) if delays_sec else None,
+        "mean_onset_to_emission_latency_seconds": float(np.mean(onset_latencies_s)) if onset_latencies_s else None,
         "detected_events": len(delays_win),
         "missed_events": int(missed_events),
     }

@@ -532,6 +532,7 @@ def _load_inferencer_and_data(
         temp = 1.0
         conformal_q = {m: 1.645 for m in MODALITIES}
         abstain_thresh = 2.0
+        drift_thresh = None
     else:
         bundle = torch.load(ckpt, map_location="cpu", weights_only=False)
         in_channels = bundle["modality_in_channels"]
@@ -547,6 +548,7 @@ def _load_inferencer_and_data(
         temp = float(cal["temperature"])
         conformal_q = cal["conformal_q"]
         abstain_thresh = float(cal["abstain_entropy_threshold"])
+        drift_thresh = cal.get("drift_prob_threshold")
 
     inferencer = SenseFusionInferencer(
         ensemble_models=models,
@@ -554,6 +556,7 @@ def _load_inferencer_and_data(
         temperature=temp,
         conformal_q=conformal_q,
         abstain_entropy_threshold=abstain_thresh,
+        drift_prob_threshold=float(drift_thresh) if drift_thresh is not None else None,
     )
     return inferencer, models, est, temp, segments, act_names
 
@@ -563,7 +566,7 @@ def _run_scenario_shard(
     shard_dir: Path,
     args: argparse.Namespace,
 ) -> None:
-    torch.set_num_threads(2)
+    torch.set_num_threads(1)
     shard_dir.mkdir(parents=True, exist_ok=True)
     inferencer, models, _, temp, segments, _ = _load_inferencer_and_data(
         args.processed_dir, args.ckpt, args.split, args.stub
@@ -628,7 +631,7 @@ def main() -> int:
         _run_scenario_shard(idx_list, args.shard_dir, args)
         return 0
 
-    torch.set_num_threads(2)
+    torch.set_num_threads(1)
     out_dir = (RESULTS_DIR / "stub_check") if args.stub else RESULTS_DIR
     fig_dir = out_dir / "figures"
     shard_dir = out_dir / "_shards"
@@ -645,8 +648,8 @@ def main() -> int:
         buckets[i % n_workers].append(i)
 
     env = os.environ.copy()
-    env["OMP_NUM_THREADS"] = "2"
-    env["MKL_NUM_THREADS"] = "2"
+    env["OMP_NUM_THREADS"] = "1"
+    env["MKL_NUM_THREADS"] = "1"
     procs = []
     for w_i, bucket in enumerate(buckets):
         cmd = [

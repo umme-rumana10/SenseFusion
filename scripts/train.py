@@ -289,6 +289,184 @@ def _compute_sequential_drift_zscores(
     return dz
 
 
+def calibrate_on_validation(
+    models: list[SenseFusionNet],
+    est: TwoPassReliabilityEstimator,
+    processed_dir: Path,
+    num_threads: int = 2,
+) -> dict[str, Any]:
+    """Tune drift threshold (targeting <=2% healthy FA), temp scaling, conformal, and abstention on VAL ONLY."""
+    torch.set_num_threads(num_threads)
+    val_segs = load_continuous_segments("val", processed_dir)
+    val_clean, _ = load_cached_split("val", processed_dir)
+    val_fault_mat = _materialize_no_delay(val_segs, seed=3003, fault_coverage_prob=0.50, dropout_prob=0.35)
+
+    val_obs_clean = {m: torch.from_numpy(val_clean[m].astype(np.float32)) for m in MODALITIES}
+    val_y_clean = val_clean["y"].astype(np.int64)
+    val_obs_fault = {m: torch.from_numpy(val_fault_mat[f"obs_{m}"]) for m in MODALITIES}
+    val_y_fault = val_fault_mat["y"].astype(np.int64)
+    val_dz_c = _compute_sequential_drift_zscores({m: val_clean[m].astype(np.float32) for m in MODALITIES}, val_clean["subject_id"])
+    val_dz_f = _compute_sequential_drift_zscores({m: val_fault_mat[f"obs_{m}"] for m in MODALITIES}, val_fault_mat["subject_id"], val_fault_mat["fault_labels"])
+
+    def _collect_fault_probs(v_obs: dict[str, torch.Tensor], v_dz: dict[str, np.ndarray]) -> np.ndarray:
+        v_loader = DataLoader(
+            TensorDataset(
+                v_obs["HAND"], v_obs["CHEST"], v_obs["ANKLE"], v_obs["HR"],
+                torch.from_numpy(v_dz["HAND"]), torch.from_numpy(v_dz["CHEST"]),
+                torch.from_numpy(v_dz["ANKLE"]), torch.from_numpy(v_dz["HR"]),
+            ),
+            batch_size=256, shuffle=False,
+        )
+        probs_list = []
+        est.eval()
+        with torch.no_grad():
+            for h, c, a, hr, dz_h, dz_c, dz_a_t, dz_hr in v_loader:
+                b = {"HAND": h, "CHEST": c, "ANKLE": a, "HR": hr}
+                b_dz = {"HAND": dz_h.numpy(), "CHEST": dz_c.numpy(), "ANKLE": dz_a_t.numpy(), "HR": dz_hr.numpy()}
+                p1 = est.forward_pass1(b, drift_zscores=b_dz)
+                w1 = p1["pass1_weights"]  # type: ignore[assignment]
+                mu1 = {m: [] for m in MODALITIES}
+                var1 = {m: [] for m in MODALITIES}
+                for model in models:
+                    o1 = model(b, weights=w1)
+                    for m in MODALITIES:
+                        mu1[m].append(o1["recon_mean"][m])  # type: ignore[index]
+                        var1[m].append(torch.exp(o1["recon_logvar"][m]))  # type: ignore[index]
+                ens_mu1 = {m: torch.stack(mu1[m]).mean(0) for m in MODALITIES}
+                ens_var1 = {m: torch.clamp(torch.stack(var1[m]).mean(0), min=1e-6) for m in MODALITIES}
+                p2 = est.forward_pass2(b, ens_mu1, {m: torch.log(v) for m, v in ens_var1.items()}, drift_zscores=b_dz)
+                probs_list.append(F.softmax(p2["fault_logits"], dim=-1).cpu().numpy())  # type: ignore[arg-type]
+        return np.concatenate(probs_list, axis=0)
+
+    fp_clean = _collect_fault_probs(val_obs_clean, val_dz_c)
+    best_drift_thr = 0.96
+    for thr in (0.50, 0.70, 0.85, 0.92, 0.96, 0.985):
+        pred_drift_clean = (np.argmax(fp_clean, axis=-1) == int(FailureType.DRIFT)) & (
+            fp_clean[:, :, int(FailureType.DRIFT)] >= thr
+        )
+        fa_rate = float(np.mean(pred_drift_clean))
+        if fa_rate <= 0.02:
+            best_drift_thr = float(thr)
+            print(f"VAL drift threshold selected: {best_drift_thr:.3f} (val_healthy_drift_FA={fa_rate:.4f})", flush=True)
+            break
+
+    def _collect_val_logits_and_recon(
+        v_obs: dict[str, torch.Tensor],
+        v_dz: dict[str, np.ndarray],
+    ) -> tuple[np.ndarray, np.ndarray, dict[str, np.ndarray], dict[str, np.ndarray]]:
+        v_loader = DataLoader(
+            TensorDataset(
+                v_obs["HAND"],
+                v_obs["CHEST"],
+                v_obs["ANKLE"],
+                v_obs["HR"],
+                torch.from_numpy(v_dz["HAND"]),
+                torch.from_numpy(v_dz["CHEST"]),
+                torch.from_numpy(v_dz["ANKLE"]),
+                torch.from_numpy(v_dz["HR"]),
+            ),
+            batch_size=256,
+            shuffle=False,
+        )
+        logits_all: list[np.ndarray] = []
+        probs_all: list[np.ndarray] = []
+        rmu = {m: [] for m in MODALITIES}
+        rstd = {m: [] for m in MODALITIES}
+        est.eval()
+        with torch.no_grad():
+            for h, c, a, hr, dz_h, dz_c, dz_a_t, dz_hr in v_loader:
+                b = {"HAND": h, "CHEST": c, "ANKLE": a, "HR": hr}
+                b_dz = {"HAND": dz_h.numpy(), "CHEST": dz_c.numpy(), "ANKLE": dz_a_t.numpy(), "HR": dz_hr.numpy()}
+                p1 = est.forward_pass1(b, drift_zscores=b_dz)
+                w1 = p1["pass1_weights"]  # type: ignore[assignment]
+                mu1 = {m: [] for m in MODALITIES}
+                var1 = {m: [] for m in MODALITIES}
+                for model in models:
+                    o1 = model(b, weights=w1)
+                    for m in MODALITIES:
+                        mu1[m].append(o1["recon_mean"][m])  # type: ignore[index]
+                        var1[m].append(torch.exp(o1["recon_logvar"][m]))  # type: ignore[index]
+                ens_mu1 = {m: torch.stack(mu1[m]).mean(0) for m in MODALITIES}
+                ens_var1 = {
+                    m: torch.clamp(
+                        torch.stack(var1[m]).mean(0)
+                        + (torch.stack(mu1[m]).var(0, unbiased=False) if len(models) > 1 else 0.0),
+                        min=1e-6,
+                    )
+                    for m in MODALITIES
+                }
+                p2 = est.forward_pass2(b, ens_mu1, {m: torch.log(v) for m, v in ens_var1.items()}, drift_zscores=b_dz)
+                fp = F.softmax(p2["fault_logits"], dim=-1)  # type: ignore[arg-type]
+                rel_adj = p2["reliability"].clone()  # type: ignore[union-attr]
+                suppressed_drift = (torch.argmax(fp, dim=-1) == int(FailureType.DRIFT)) & (
+                    fp[:, :, int(FailureType.DRIFT)] < best_drift_thr
+                )
+                if suppressed_drift.any():
+                    boosted = fp[:, :, int(FailureType.HEALTHY)] + 0.85 * fp[:, :, int(FailureType.DRIFT)]
+                    rel_adj = torch.where(suppressed_drift, torch.maximum(rel_adj, boosted), rel_adj)
+                # Mirror DEGRADED-first weight floor for drift
+                is_kept_drift = (torch.argmax(fp, dim=-1) == int(FailureType.DRIFT)) & (
+                    fp[:, :, int(FailureType.DRIFT)] >= best_drift_thr
+                )
+                w2 = torch.where(rel_adj >= 0.20, rel_adj, torch.zeros_like(rel_adj))
+                if is_kept_drift.any():
+                    w2 = torch.where(is_kept_drift, torch.maximum(w2, torch.full_like(w2, 0.25)) * 0.60, w2)
+                empty = w2.sum(dim=1) <= 1e-6
+                if empty.any():
+                    best_i = torch.argmax(rel_adj[empty], dim=1)
+                    rows = torch.where(empty)[0]
+                    w2[rows, best_i] = torch.clamp(rel_adj[rows, best_i], min=0.05)
+
+                mem_logits = []
+                for model in models:
+                    mem_logits.append(model.classify_only(b, weights=w2))
+                l_stack = torch.stack(mem_logits, dim=0)  # (K, B, C)
+                mean_logits = l_stack.mean(dim=0)
+                mean_probs = F.softmax(l_stack, dim=-1).mean(dim=0)
+                logits_all.append(mean_logits.cpu().numpy())
+                probs_all.append(mean_probs.cpu().numpy())
+                for m in MODALITIES:
+                    rmu[m].append(ens_mu1[m].cpu().numpy())
+                    rstd[m].append(torch.sqrt(ens_var1[m]).cpu().numpy())
+        return (
+            np.concatenate(logits_all, axis=0),
+            np.concatenate(probs_all, axis=0),
+            {m: np.concatenate(rmu[m], axis=0) for m in MODALITIES},
+            {m: np.concatenate(rstd[m], axis=0) for m in MODALITIES},
+        )
+
+    val_logits_c, val_probs_c, val_rmu_c, val_rstd_c = _collect_val_logits_and_recon(val_obs_clean, val_dz_c)
+    val_logits_f, _, _, _ = _collect_val_logits_and_recon(val_obs_fault, val_dz_f)
+
+    all_val_logits = np.concatenate([val_logits_c, val_logits_f], axis=0)
+    all_val_y = np.concatenate([val_y_clean, val_y_fault], axis=0)
+
+    ece_before = compute_ece(val_probs_c, val_y_clean)["ece"]
+    temperature = fit_temperature_scaling(all_val_logits, all_val_y)
+    scaled_probs_c = F.softmax(torch.from_numpy(val_logits_c) / temperature, dim=-1).numpy()
+    ece_after = compute_ece(scaled_probs_c, val_y_clean)["ece"]
+
+    val_targets = {m: val_clean[m].astype(np.float32) for m in MODALITIES}
+    conformal_q = fit_split_conformal(val_rmu_c, val_rstd_c, val_targets, alpha=0.10)
+
+    scaled_all_probs = F.softmax(torch.from_numpy(all_val_logits) / temperature, dim=-1).numpy()
+    val_entropies = -np.sum(scaled_all_probs * np.log(np.clip(scaled_all_probs, 1e-8, 1.0)), axis=1)
+    val_correct = (np.argmax(scaled_all_probs, axis=1) == all_val_y).astype(np.int64)
+    abstain_thresh = select_abstain_threshold(val_entropies, val_correct, target_val_coverage=0.85)
+
+    cal_info = {
+        "temperature": float(temperature),
+        "val_ece_before": float(ece_before),
+        "val_ece_after": float(ece_after),
+        "conformal_q": conformal_q,
+        "abstain_entropy_threshold": float(abstain_thresh),
+        "drift_prob_threshold": float(best_drift_thr),
+    }
+    print(f"Calibration complete: T={temperature:.3f}, val_ECE {ece_before:.4f} -> {ece_after:.4f}, "
+          f"abstain_ent={abstain_thresh:.3f}, drift_thr={best_drift_thr:.3f}, conformal_q={ {k: round(v, 3) for k, v in conformal_q.items()} }", flush=True)
+    return cal_info
+
+
 def train_reliability_and_calibrate(
     models: list[SenseFusionNet],
     processed_dir: Path,
@@ -298,7 +476,6 @@ def train_reliability_and_calibrate(
     torch.set_num_threads(num_threads)
     device = torch.device("cpu")
     train_segs = load_continuous_segments("train", processed_dir)
-    val_segs = load_continuous_segments("val", processed_dir)
 
     est = TwoPassReliabilityEstimator().to(device)
     opt = torch.optim.AdamW(est.parameters(), lr=2e-3, weight_decay=1e-4)
@@ -316,14 +493,11 @@ def train_reliability_and_calibrate(
     obs_dict = {m: torch.from_numpy(combined[f"obs_{m}"]) for m in MODALITIES}
     flab_all = torch.from_numpy(combined["fault_labels"])
 
-    # Compute Pass-1 non-residual features with real causal drift z-scores
     print("Extracting Pass-1 quality features (with causal drift z-scores) for reliability training...", flush=True)
     non_res_all = extract_batch_non_residual_features(obs_dict, drift_zscores=dz_all)
 
-    # Train Pass-1 scorer (12 fast MLP epochs)
     n_total = len(flab_all)
     fault_counts = np.bincount(flab_all.numpy().reshape(-1), minlength=len(FailureType)).astype(np.float32)
-    # Zero weight for DELAY if 0 samples
     f_weights = np.where(fault_counts > 0, np.sqrt(np.sum(fault_counts) / np.maximum(fault_counts, 1.0)), 0.0)
     if f_weights.sum() > 0:
         f_weights = f_weights / np.mean(f_weights[f_weights > 0])
@@ -346,7 +520,6 @@ def train_reliability_and_calibrate(
         if ep in (1, 8, 15):
             print(f"[Pass1 Scorer] Epoch {ep:2d}/15 | loss={tot/n_total:.4f}", flush=True)
 
-    # Generate Pass-1 weights and ensemble LOO reconstructions to extract Pass-2 residual features
     print("Computing Pass-1 LOO ensemble reconstructions for Pass-2 training...", flush=True)
     est.eval()
     for m in models:
@@ -354,14 +527,9 @@ def train_reliability_and_calibrate(
 
     eval_loader = DataLoader(
         TensorDataset(
-            obs_dict["HAND"],
-            obs_dict["CHEST"],
-            obs_dict["ANKLE"],
-            obs_dict["HR"],
-            torch.from_numpy(dz_all["HAND"]),
-            torch.from_numpy(dz_all["CHEST"]),
-            torch.from_numpy(dz_all["ANKLE"]),
-            torch.from_numpy(dz_all["HR"]),
+            obs_dict["HAND"], obs_dict["CHEST"], obs_dict["ANKLE"], obs_dict["HR"],
+            torch.from_numpy(dz_all["HAND"]), torch.from_numpy(dz_all["CHEST"]),
+            torch.from_numpy(dz_all["ANKLE"]), torch.from_numpy(dz_all["HR"]),
         ),
         batch_size=256,
         shuffle=False,
@@ -412,115 +580,7 @@ def train_reliability_and_calibrate(
         if ep in (1, 8, 15):
             print(f"[Pass2 Scorer] Epoch {ep:2d}/15 | loss={tot/n_total:.4f}", flush=True)
 
-    # --- VALIDATION CALIBRATION (never touch Test!) ---
-    print("Fitting temperature scaling, split-conformal 90% intervals, and abstention threshold on VAL...", flush=True)
-    val_clean, _ = load_cached_split("val", processed_dir)
-    val_fault_mat = _materialize_no_delay(val_segs, seed=3003, fault_coverage_prob=0.50, dropout_prob=0.35)
-
-    # 1. Temperature scaling & abstention on clean + faulted Val combined
-    val_obs_clean = {m: torch.from_numpy(val_clean[m].astype(np.float32)) for m in MODALITIES}
-    val_y_clean = val_clean["y"].astype(np.int64)
-    val_obs_fault = {m: torch.from_numpy(val_fault_mat[f"obs_{m}"]) for m in MODALITIES}
-    val_y_fault = val_fault_mat["y"].astype(np.int64)
-
-    def _collect_val_logits_and_recon(
-        v_obs: dict[str, torch.Tensor],
-        v_dz: dict[str, np.ndarray],
-    ) -> tuple[np.ndarray, np.ndarray, dict[str, np.ndarray], dict[str, np.ndarray]]:
-        v_loader = DataLoader(
-            TensorDataset(
-                v_obs["HAND"],
-                v_obs["CHEST"],
-                v_obs["ANKLE"],
-                v_obs["HR"],
-                torch.from_numpy(v_dz["HAND"]),
-                torch.from_numpy(v_dz["CHEST"]),
-                torch.from_numpy(v_dz["ANKLE"]),
-                torch.from_numpy(v_dz["HR"]),
-            ),
-            batch_size=256,
-            shuffle=False,
-        )
-        logits_all: list[np.ndarray] = []
-        probs_all: list[np.ndarray] = []
-        rmu = {m: [] for m in MODALITIES}
-        rstd = {m: [] for m in MODALITIES}
-        est.eval()
-        with torch.no_grad():
-            for h, c, a, hr, dz_h, dz_c, dz_a_t, dz_hr in v_loader:
-                b = {"HAND": h, "CHEST": c, "ANKLE": a, "HR": hr}
-                b_dz = {"HAND": dz_h.numpy(), "CHEST": dz_c.numpy(), "ANKLE": dz_a_t.numpy(), "HR": dz_hr.numpy()}
-                p1 = est.forward_pass1(b, drift_zscores=b_dz)
-                w1 = p1["pass1_weights"]  # type: ignore[assignment]
-                mu1 = {m: [] for m in MODALITIES}
-                var1 = {m: [] for m in MODALITIES}
-                for model in models:
-                    o1 = model(b, weights=w1)
-                    for m in MODALITIES:
-                        mu1[m].append(o1["recon_mean"][m])  # type: ignore[index]
-                        var1[m].append(torch.exp(o1["recon_logvar"][m]))  # type: ignore[index]
-                ens_mu1 = {m: torch.stack(mu1[m]).mean(0) for m in MODALITIES}
-                ens_var1 = {
-                    m: torch.clamp(
-                        torch.stack(var1[m]).mean(0)
-                        + (torch.stack(mu1[m]).var(0, unbiased=False) if len(models) > 1 else 0.0),
-                        min=1e-6,
-                    )
-                    for m in MODALITIES
-                }
-                p2 = est.forward_pass2(b, ens_mu1, {m: torch.log(v) for m, v in ens_var1.items()}, drift_zscores=b_dz)
-                w2 = p2["weights"]  # type: ignore[assignment]
-
-                mem_logits = []
-                for model in models:
-                    mem_logits.append(model.classify_only(b, weights=w2))
-                l_stack = torch.stack(mem_logits, dim=0)  # (K, B, C)
-                mean_logits = l_stack.mean(dim=0)
-                mean_probs = F.softmax(l_stack, dim=-1).mean(dim=0)
-                logits_all.append(mean_logits.cpu().numpy())
-                probs_all.append(mean_probs.cpu().numpy())
-                for m in MODALITIES:
-                    rmu[m].append(ens_mu1[m].cpu().numpy())
-                    rstd[m].append(torch.sqrt(ens_var1[m]).cpu().numpy())
-        return (
-            np.concatenate(logits_all, axis=0),
-            np.concatenate(probs_all, axis=0),
-            {m: np.concatenate(rmu[m], axis=0) for m in MODALITIES},
-            {m: np.concatenate(rstd[m], axis=0) for m in MODALITIES},
-        )
-
-    val_dz_c = _compute_sequential_drift_zscores({m: val_clean[m].astype(np.float32) for m in MODALITIES}, val_clean["subject_id"])
-    val_dz_f = _compute_sequential_drift_zscores({m: val_fault_mat[f"obs_{m}"] for m in MODALITIES}, val_fault_mat["subject_id"], val_fault_mat["fault_labels"])
-    val_logits_c, val_probs_c, val_rmu_c, val_rstd_c = _collect_val_logits_and_recon(val_obs_clean, val_dz_c)
-    val_logits_f, _, _, _ = _collect_val_logits_and_recon(val_obs_fault, val_dz_f)
-
-    all_val_logits = np.concatenate([val_logits_c, val_logits_f], axis=0)
-    all_val_y = np.concatenate([val_y_clean, val_y_fault], axis=0)
-
-    ece_before = compute_ece(val_probs_c, val_y_clean)["ece"]
-    temperature = fit_temperature_scaling(all_val_logits, all_val_y)
-    scaled_probs_c = F.softmax(torch.from_numpy(val_logits_c) / temperature, dim=-1).numpy()
-    ece_after = compute_ece(scaled_probs_c, val_y_clean)["ece"]
-
-    # 2. Split-conformal multipliers fitted on clean Validation leave-one-out reconstructions
-    val_targets = {m: val_clean[m].astype(np.float32) for m in MODALITIES}
-    conformal_q = fit_split_conformal(val_rmu_c, val_rstd_c, val_targets, alpha=0.10)
-
-    # 3. Abstention threshold fitted on Validation scaled predictive entropies
-    scaled_all_probs = F.softmax(torch.from_numpy(all_val_logits) / temperature, dim=-1).numpy()
-    val_entropies = -np.sum(scaled_all_probs * np.log(np.clip(scaled_all_probs, 1e-8, 1.0)), axis=1)
-    val_correct = (np.argmax(scaled_all_probs, axis=1) == all_val_y).astype(np.int64)
-    abstain_thresh = select_abstain_threshold(val_entropies, val_correct, target_val_coverage=0.85)
-
-    cal_info = {
-        "temperature": float(temperature),
-        "val_ece_before": float(ece_before),
-        "val_ece_after": float(ece_after),
-        "conformal_q": conformal_q,
-        "abstain_entropy_threshold": float(abstain_thresh),
-    }
-    print(f"Calibration complete: T={temperature:.3f}, val_ECE {ece_before:.4f} -> {ece_after:.4f}, "
-          f"abstain_ent={abstain_thresh:.3f}, conformal_q={ {k: round(v, 3) for k, v in conformal_q.items()} }", flush=True)
+    cal_info = calibrate_on_validation(models, est, processed_dir, num_threads=num_threads)
     return est, cal_info
 
 
@@ -585,6 +645,7 @@ def main() -> int:
     parser.add_argument("--benchmark-only", action="store_true")
     parser.add_argument("--skip-benchmark", action="store_true")
     parser.add_argument("--reliability-only", action="store_true")
+    parser.add_argument("--calibrate-only", action="store_true")
     parser.add_argument("--single-member", type=int, default=None)
     args = parser.parse_args()
 
@@ -610,14 +671,14 @@ def main() -> int:
 
     bench = (
         {"note": "skipped; pre-benchmarked at 14.85s/epoch"}
-        if (args.skip_benchmark or args.reliability_only)
+        if (args.skip_benchmark or args.reliability_only or args.calibrate_only)
         else benchmark_one_epoch(args.processed_dir, n_members=args.n_members, max_epochs=args.max_epochs)
     )
     if args.benchmark_only:
         return 0
 
     member_logs: list[dict[str, Any]] = []
-    if args.reliability_only:
+    if args.reliability_only or args.calibrate_only:
         for i in range(args.n_members):
             with open(CKPT_DIR / f"member_{i}_log.json", "r", encoding="utf-8") as f:
                 member_logs.append(json.load(f))
@@ -671,7 +732,13 @@ def main() -> int:
         models.append(m)
 
     t_rel0 = time.perf_counter()
-    est, cal_info = train_reliability_and_calibrate(models, args.processed_dir, num_threads=2)
+    if args.calibrate_only:
+        old_bundle = torch.load(CKPT_DIR / "sensefusion_bundle.pt", map_location="cpu", weights_only=False)
+        est = TwoPassReliabilityEstimator()
+        est.load_state_dict(old_bundle["reliability_state_dict"])
+        cal_info = calibrate_on_validation(models, est, args.processed_dir, num_threads=2)
+    else:
+        est, cal_info = train_reliability_and_calibrate(models, args.processed_dir, num_threads=2)
     rel_wall_s = time.perf_counter() - t_rel0
 
     # Save single compact deployable bundle (< 50 MB) for GitHub & Streamlit dashboard

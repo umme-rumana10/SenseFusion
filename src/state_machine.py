@@ -77,6 +77,8 @@ class FSMConfig:
     n_degrade: int = 2
     n_fail: int = 2
     n_recover: int = 3
+    n_drift_infer: int = 5
+    drift_recon_z_thresh: float = 2.0
     recon_consistency_z_thresh: float = 2.0
 
 
@@ -88,6 +90,7 @@ class ModalityTracker:
     state: ModalityState = ModalityState.OBSERVED
     degrade_streak: int = 0
     fail_streak: int = 0
+    drift_infer_streak: int = 0
     recover_streak: int = 0
     flagged_inconsistent: bool = False
     last_inferred: np.ndarray | None = None
@@ -141,10 +144,14 @@ class MultimodalStateManager:
         cfg = self.config
         event: dict[str, Any] | None = None
 
-        is_hard_fault = (reliability < cfg.r_fail) or (
-            pred_fault in (FailureType.DROPOUT, FailureType.STUCK) and reliability < cfg.r_degrade
+        # Drift alone must NEVER jump directly to INFERRED; it enters DEGRADED first
+        # and only escalates to INFERRED after persistent residual-confirmed disagreement.
+        is_drift = pred_fault == FailureType.DRIFT
+        is_hard_fault = (not is_drift) and (
+            (reliability < cfg.r_fail)
+            or (pred_fault in (FailureType.DROPOUT, FailureType.STUCK) and reliability < cfg.r_degrade)
         )
-        is_degraded = (not is_hard_fault) and (reliability < cfg.r_degrade)
+        is_degraded = (not is_hard_fault) and ((reliability < cfg.r_degrade) or is_drift)
         is_healthy_score = reliability >= cfg.r_observe and pred_fault == FailureType.HEALTHY
 
         # Cross-modal consistency check used when returning from failure
@@ -158,6 +165,7 @@ class MultimodalStateManager:
 
         if prev_state == ModalityState.OBSERVED:
             tr.recover_streak = 0
+            tr.drift_infer_streak = 0
             if is_hard_fault:
                 tr.fail_streak += 1
                 tr.degrade_streak += 1
@@ -178,16 +186,28 @@ class MultimodalStateManager:
         elif prev_state == ModalityState.DEGRADED:
             if is_hard_fault:
                 tr.fail_streak += 1
+                tr.drift_infer_streak = 0
                 tr.recover_streak = 0
                 if tr.fail_streak >= cfg.n_fail:
                     next_state = ModalityState.INFERRED
+            elif is_drift:
+                tr.fail_streak = 0
+                tr.recover_streak = 0
+                if recon_z >= cfg.drift_recon_z_thresh:
+                    tr.drift_infer_streak += 1
+                    if tr.drift_infer_streak >= cfg.n_drift_infer:
+                        next_state = ModalityState.INFERRED
+                else:
+                    tr.drift_infer_streak = 0
             elif is_healthy_score:
                 tr.fail_streak = 0
                 tr.degrade_streak = 0
+                tr.drift_infer_streak = 0
                 next_state = ModalityState.RECALIBRATING
                 tr.recover_streak = 1
             else:
                 tr.fail_streak = 0
+                tr.drift_infer_streak = 0
                 tr.recover_streak = 0
 
         elif prev_state == ModalityState.INFERRED:
@@ -262,7 +282,8 @@ class MultimodalStateManager:
         elif next_state == ModalityState.DEGRADED:
             provenance = Provenance.DEGRADED
             out_signal = obs_clean
-            fusion_weight = float(reliability) * (0.35 if tr.flagged_inconsistent else 0.65)
+            # Down-weighted but still actively used in fusion
+            fusion_weight = max(0.25, float(reliability)) * (0.35 if tr.flagged_inconsistent else 0.60)
         elif next_state == ModalityState.INFERRED:
             provenance = Provenance.INFERRED
             out_signal = recon_mean.astype(np.float32, copy=True)

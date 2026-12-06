@@ -38,19 +38,20 @@
     }
   ],
   "ensemble_wall_seconds": 4830.28,
-  "reliability_calibration_wall_seconds": 253.17,
-  "total_wall_seconds": 5083.44,
+  "reliability_calibration_wall_seconds": 73.43,
+  "total_wall_seconds": 4903.71,
   "bundle_size_mb": 4.14,
   "calibration": {
-    "temperature": 1.576505184173584,
-    "val_ece_before": 0.1308437794400954,
-    "val_ece_after": 0.10545708029818389,
+    "temperature": 1.4749237298965454,
+    "val_ece_before": 0.07340417731047413,
+    "val_ece_after": 0.056445875136112725,
     "conformal_q": {
       "HAND": 2.0154924392700195,
       "CHEST": 2.148974895477295,
       "ANKLE": 1.6406126022338867,
       "HR": 1.8202792406082153
     },
-    "abstain_entropy_threshold": 1.6160526275634766
+    "abstain_entropy_threshold": 1.5837104320526123,
+    "drift_prob_threshold": 0.96
   }
 }

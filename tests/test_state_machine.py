@@ -81,3 +81,57 @@ def test_recalibration_requires_n_healthy_consistent_windows_and_flags_drift() -
         out_rec = mgr.step_modality("CHEST", obs_ok, recon_mu, recon_std, reliability=0.95, pred_fault=FailureType.HEALTHY)
     assert out_rec.state == ModalityState.OBSERVED
     assert out_rec.provenance == Provenance.OBSERVED
+
+
+def test_drift_stays_degraded_until_residual_agreement_persists() -> None:
+    cfg = FSMConfig(
+        n_degrade=2,
+        n_fail=2,
+        n_drift_infer=4,
+        drift_recon_z_thresh=2.0,
+    )
+    mgr = MultimodalStateManager(config=cfg)
+    obs_low_err = np.ones((100, 9), dtype=np.float32) * 0.2
+    obs_high_err = np.ones((100, 9), dtype=np.float32) * 3.0
+    recon_mu = np.zeros((100, 9), dtype=np.float32)
+    recon_std = np.ones((100, 9), dtype=np.float32) * 0.5
+
+    # Low reliability + DRIFT prediction, but low recon residual (z = 0.4 < 2.0):
+    # should enter DEGRADED (down-weighted, still used), NEVER INFERRED.
+    for _ in range(6):
+        out = mgr.step_modality(
+            "HAND",
+            obs_low_err,
+            recon_mu,
+            recon_std,
+            reliability=0.10,
+            pred_fault=FailureType.DRIFT,
+        )
+    assert out.state == ModalityState.DEGRADED
+    assert out.provenance == Provenance.DEGRADED
+    assert out.fusion_weight > 0.0
+
+    # Once recon residual agrees (z = 6.0 >= 2.0), it requires n_drift_infer=4 consecutive windows
+    for _ in range(3):
+        out_mid = mgr.step_modality(
+            "HAND",
+            obs_high_err,
+            recon_mu,
+            recon_std,
+            reliability=0.10,
+            pred_fault=FailureType.DRIFT,
+        )
+        assert out_mid.state == ModalityState.DEGRADED
+        assert out_mid.fusion_weight > 0.0
+
+    out_inf = mgr.step_modality(
+        "HAND",
+        obs_high_err,
+        recon_mu,
+        recon_std,
+        reliability=0.10,
+        pred_fault=FailureType.DRIFT,
+    )
+    assert out_inf.state == ModalityState.INFERRED
+    assert out_inf.provenance == Provenance.INFERRED
+    assert out_inf.fusion_weight == 0.0
