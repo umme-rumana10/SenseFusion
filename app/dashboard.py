@@ -45,6 +45,7 @@ from src.reliability import TwoPassReliabilityEstimator
 from src.state_machine import ModalityState, Provenance
 
 CKPT_PATH = PROJECT_ROOT / "checkpoints" / "sensefusion_bundle.pt"
+DEMO_REPLAY_PATH = PROJECT_ROOT / "demo" / "subject9_replay.npz"
 
 MODALITY_LABELS = {
     "HAND": "HAND — Right Wrist IMU (9ch: acc/gyro/mag)",
@@ -99,11 +100,34 @@ def load_inferencer_and_data() -> tuple[SenseFusionInferencer, list[dict[str, An
         drift_prob_threshold=float(drift_thresh) if drift_thresh is not None else None,
     )
 
-    if not (DEFAULT_PROCESSED_DIR / "test_streams.npz").exists():
+    if (DEFAULT_PROCESSED_DIR / "test_streams.npz").exists():
+        _, meta = load_cached_split("test", DEFAULT_PROCESSED_DIR)
+        test_segs = load_continuous_segments("test", DEFAULT_PROCESSED_DIR)
+        return inferencer, test_segs, meta["activity_names"]
+
+    raw_has_mhealth = DEFAULT_RAW_DIR.exists() and any(DEFAULT_RAW_DIR.rglob("mHealth_subject1.log"))
+    if raw_has_mhealth:
         prepare_and_cache_dataset(DEFAULT_RAW_DIR, DEFAULT_PROCESSED_DIR)
-    _, meta = load_cached_split("test", DEFAULT_PROCESSED_DIR)
-    test_segs = load_continuous_segments("test", DEFAULT_PROCESSED_DIR)
-    return inferencer, test_segs, meta["activity_names"]
+        _, meta = load_cached_split("test", DEFAULT_PROCESSED_DIR)
+        test_segs = load_continuous_segments("test", DEFAULT_PROCESSED_DIR)
+        return inferencer, test_segs, meta["activity_names"]
+
+    if DEMO_REPLAY_PATH.exists():
+        with np.load(DEMO_REPLAY_PATH, allow_pickle=False) as z:
+            seg = {
+                "subject_id": int(z["subject_id"]),
+                "activity_id": z["activity_id"].astype(np.int32),
+                "timestamp": z["timestamp"].astype(np.float64),
+                **{m: z[m].astype(np.float32) for m in MODALITIES},
+            }
+            act_names = [str(x) for x in z["activity_names"].tolist()]
+        return inferencer, [seg], act_names
+
+    raise FileNotFoundError(
+        "Neither local MHEALTH test cache (data/processed/test_streams.npz), raw MHEALTH logs "
+        f"(data/raw/), nor bundled demo replay ({DEMO_REPLAY_PATH}) was found. "
+        "Run scripts/download_data.py to download UCI MHEALTH."
+    )
 
 
 def _build_replay_windows_for_subject(

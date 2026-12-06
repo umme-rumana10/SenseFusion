@@ -325,20 +325,41 @@ def compute_detection_metrics(
     delays_sec: list[float] = []
     onset_latencies_s: list[float] = []
     missed_events = 0
+    total_input_events = 0
+    no_overlap_events = 0
+    ev_stats: dict[str, dict[str, Any]] = {
+        FAILURE_NAMES[f]: {
+            "total_events": 0,
+            "no_overlap_transient_events": 0,
+            "overlapping_events": 0,
+            "detected_events": 0,
+            "unflagged_events": 0,
+            "delays_win": [],
+            "delays_sec": [],
+            "onset_latencies_s": [],
+        }
+        for f in FailureType
+        if f != FailureType.HEALTHY
+    }
     if events is not None and window_starts is not None:
+        ws_arr = np.asarray(window_starts, dtype=np.int64)
+        ws_end_arr = ws_arr + window_len
         for ev in events:
             if ev.failure_type == FailureType.HEALTHY or ev.duration <= 0:
                 continue
-            overlapping = [
-                w_i
-                for w_i, ws in enumerate(window_starts)
-                if (ws + window_len) > ev.onset and ws < ev.end
-            ]
-            if not overlapping:
+            fname = FAILURE_NAMES[ev.failure_type]
+            total_input_events += 1
+            ev_stats[fname]["total_events"] += 1
+            overlapping = np.flatnonzero((ws_end_arr > ev.onset) & (ws_arr < ev.end))
+            if overlapping.size == 0:
+                no_overlap_events += 1
+                ev_stats[fname]["no_overlap_transient_events"] += 1
                 continue
-            first_overlap = overlapping[0]
+            ev_stats[fname]["overlapping_events"] += 1
+            first_overlap = int(overlapping[0])
             detected_idx: int | None = None
-            for w_i in overlapping:
+            for w_i_np in overlapping:
+                w_i = int(w_i_np)
                 flagged_fault = y_pred_faults[w_i] != int(FailureType.HEALTHY)
                 flagged_state = pred_states is not None and pred_states[w_i] != ModalityState.OBSERVED
                 if flagged_fault or flagged_state:
@@ -346,20 +367,47 @@ def compute_detection_metrics(
                     break
             if detected_idx is None:
                 missed_events += 1
+                ev_stats[fname]["unflagged_events"] += 1
             else:
                 d_win = detected_idx - first_overlap
+                d_sec = float(d_win * stride_s)
+                emit_sample = int(ws_arr[detected_idx]) + window_len
+                lat_sec = float(max(0, emit_sample - ev.onset) * DT_50HZ)
                 delays_win.append(int(d_win))
-                delays_sec.append(float(d_win * stride_s))
-                emit_sample = int(window_starts[detected_idx]) + window_len
-                onset_latencies_s.append(float(max(0, emit_sample - ev.onset) * DT_50HZ))
+                delays_sec.append(d_sec)
+                onset_latencies_s.append(lat_sec)
+                ev_stats[fname]["detected_events"] += 1
+                ev_stats[fname]["delays_win"].append(int(d_win))
+                ev_stats[fname]["delays_sec"].append(d_sec)
+                ev_stats[fname]["onset_latencies_s"].append(lat_sec)
+
+    per_class_events: dict[str, dict[str, Any]] = {}
+    for fname, st in ev_stats.items():
+        n_ov = int(st["overlapping_events"])
+        n_det = int(st["detected_events"])
+        per_class_events[fname] = {
+            "total_events": int(st["total_events"]),
+            "no_overlap_transient_events": int(st["no_overlap_transient_events"]),
+            "overlapping_events": n_ov,
+            "detected_events": n_det,
+            "unflagged_events": int(st["unflagged_events"]),
+            "event_recall": float(n_det / n_ov) if n_ov > 0 else None,
+            "mean_detection_delay_windows": float(np.mean(st["delays_win"])) if st["delays_win"] else None,
+            "mean_detection_delay_seconds": float(np.mean(st["delays_sec"])) if st["delays_sec"] else None,
+            "mean_onset_to_emission_latency_seconds": float(np.mean(st["onset_latencies_s"])) if st["onset_latencies_s"] else None,
+        }
 
     return {
         "per_class": per_class,
+        "per_class_events": per_class_events,
         "macro_f1": float(f1_score(y_true_faults, y_pred_faults, labels=labels, average="macro", zero_division=0)),
         "binary_fault_f1": binary_f1,
         "mean_detection_delay_windows": float(np.mean(delays_win)) if delays_win else None,
         "mean_detection_delay_seconds": float(np.mean(delays_sec)) if delays_sec else None,
         "mean_onset_to_emission_latency_seconds": float(np.mean(onset_latencies_s)) if onset_latencies_s else None,
+        "total_input_events": int(total_input_events),
+        "no_overlap_transient_events": int(no_overlap_events),
+        "overlapping_events": len(delays_win) + int(missed_events),
         "detected_events": len(delays_win),
         "missed_events": int(missed_events),
     }

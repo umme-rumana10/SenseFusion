@@ -23,7 +23,8 @@ def test_inference_rejects_and_never_reads_ground_truth_fault_labels() -> None:
     assert params == ["self", "obs_window"]
 
     # 2. Source code of state_machine.py must not reference injector oracle metadata
-    sm_source = Path("C:/dev/SenseFusion/src/state_machine.py").read_text(encoding="utf-8")
+    sm_path = Path(__file__).resolve().parent.parent / "src" / "state_machine.py"
+    sm_source = sm_path.read_text(encoding="utf-8")
     for forbidden_token in ("fault_labels", "avail_mask", "FailureEvent", "inject_failure"):
         assert forbidden_token not in sm_source
 
@@ -94,6 +95,36 @@ def test_detection_f1_and_delay_calculation() -> None:
     )
     assert metrics["detected_events"] == 2
     assert metrics["missed_events"] == 0
+    assert metrics["per_class_events"]["dropout"]["event_recall"] == 1.0
+    assert metrics["per_class_events"]["noise"]["event_recall"] == 1.0
     # Event 1 overlaps windows [1, 2, 3, 4] (starts 50..200 vs onset 100..250 -> first overlap idx=1, detected at idx=3 -> delay=2)
     assert metrics["mean_detection_delay_windows"] is not None
     assert metrics["binary_fault_f1"] > 0.8
+
+
+def test_detection_metrics_multi_modality_alignment() -> None:
+    # Verify per-(scenario, modality) offset alignment avoids cross-modality misindexing
+    w_starts = np.arange(6) * 50  # 6 windows: [0..350]
+    y_true_list, y_pred_list, ws_list, events = [], [], [], []
+    for m_idx, mod in enumerate(MODALITIES):
+        offset = m_idx * 10_000_000
+        yt = np.zeros(6, dtype=np.int64)
+        yp = np.zeros(6, dtype=np.int64)
+        if mod == "CHEST":
+            yt[2:5] = int(FailureType.NOISE)
+            yp[2:5] = int(FailureType.NOISE)
+            events.append(FailureEvent("CHEST", FailureType.NOISE, onset=100 + offset, duration=150, severity=1.0))
+        y_true_list.append(yt)
+        y_pred_list.append(yp)
+        ws_list.append(w_starts + offset)
+
+    m = compute_detection_metrics(
+        y_true_faults=np.concatenate(y_true_list),
+        y_pred_faults=np.concatenate(y_pred_list),
+        events=events,
+        window_starts=np.concatenate(ws_list),
+        window_len=100,
+    )
+    assert m["detected_events"] == 1
+    assert m["missed_events"] == 0
+    assert m["per_class_events"]["noise"]["event_recall"] == 1.0

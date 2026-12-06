@@ -111,3 +111,19 @@ def test_dashboard_plot_styles_render() -> None:
     ):
         fig = _plot_modality_signal("HAND", sig, std, prov, st, 0.8)
         assert len(fig.data) >= 1
+
+
+def test_dashboard_demo_replay_fallback(tmp_path: Path, monkeypatch) -> None:
+    import app.dashboard as dash
+
+    if not dash.DEMO_REPLAY_PATH.exists() or not dash.CKPT_PATH.exists():
+        return
+    dash.load_inferencer_and_data.clear()
+    monkeypatch.setattr(dash, "DEFAULT_PROCESSED_DIR", tmp_path / "no_processed")
+    monkeypatch.setattr(dash, "DEFAULT_RAW_DIR", tmp_path / "no_raw")
+    inf, segs, act_names = dash.load_inferencer_and_data()
+    assert len(segs) == 1
+    assert int(segs[0]["subject_id"]) == 9
+    assert len(act_names) == len(ACTIVITY_IDS)
+    assert inf is not None
+    dash.load_inferencer_and_data.clear()

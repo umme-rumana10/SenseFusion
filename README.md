@@ -11,6 +11,19 @@ Real-world wearable and cyber-physical AI systems rarely enjoy uninterrupted sen
 
 ---
 
+## Results at a Glance (Held-Out Test Subjects 9 & 10, `results/*.json`)
+
+| Metric / Aspect | Outcome | Notes |
+| :--- | :--- | :--- |
+| **Healthy Test Accuracy** | **`0.8700`** (Macro-F1 **`0.8431`**) | Selective accuracy **`0.9307`** (`10.0%` abstention); Subject 9: `0.8514`, Subject 10: `0.8891` |
+| **vs. Oracle Baselines** | **Wins `6 / 14`** fault scenarios; **Loses `8 / 14`** | Strongest on multi-sensor/chest outages (`pair_CHEST_ANKLE` `0.7894` vs `0.6388`, `pair_HAND_ANKLE` `0.7901` vs `0.6586`); **baselines receive oracle failure identity** (`faulted_mods`) and `linear_interp` is non-causal |
+| **Event-Level Fault Detection** | **`2,423 / 2,806`** overlapping events detected (`383` unflagged) | Event recall: **`dropout` `100.0%`**, **`stuck` `100.0%`**, **`noise` `73.6%`**, **`drift` `49.4%`** (unseen severities; `6,005` raw events fell solely in dropped `activityID == 0` gaps) |
+| **Risk-Coverage (Abstention)** | **`83.59%`** (`100%` cov) → **`99.65%`** (`10.0%` cov) | Monotonically improving accuracy as high-entropy windows abstain |
+| **90% Conformal Coverage** | **`92.46%–93.66%`** scenario mean | Nominal or above on `HAND`/`ANKLE`/`HR`; `CHEST` slightly undercovers (`0.8853–0.8961`) in 4 scenarios |
+| **Calibration (ECE)** | Val `0.0734 → 0.0564`; **Test `0.0775 → 0.1267` (worsened)** | Temperature scaling (`T = 1.4749`) reduced Val ECE but made Test more underconfident |
+
+---
+
 ## 2. System Architecture
 
 ```mermaid
@@ -26,16 +39,16 @@ flowchart LR
 
 ---
 
-## 3. Capability Checklist (Mapped to Code & Live Demo)
+## 3. Capability Checklist (Mapped to Features & Live Demo)
 
-| Required Capability | Implementation | Live Dashboard Demo Step |
+| Required Capability | Implementation Feature | Live Dashboard Demo Step |
 | :--- | :--- | :--- |
-| **1. Detect missing / degraded modalities** | Two-pass [`TwoPassReliabilityEstimator`](file:///C:/dev/SenseFusion/src/reliability.py) (`SignalOnly` Pass 1 → LOO residual → `Residual` Pass 2) with separate IMU and HR/ECG quality extractors | Click `Kill`, `Add Noise`, `Freeze`, or `Drift` on any modality; watch reliability $r_m$ drop and fault label update |
-| **2. Estimate reliability of remaining modalities** | Separate IMU/HR MLP scorers predicting $r_m \in [0, 1]$ and 6 fault classes; reliability-weighted fusion in [`SenseFusionNet`](file:///C:/dev/SenseFusion/src/models.py) | Observe healthy sensors retaining high $r_m$ while corrupted ones are down-weighted/excluded |
-| **3. Reconstruct temporary missing representation** | Leave-one-modality-out 1D decoders in [`src/models.py`](file:///C:/dev/SenseFusion/src/models.py) predicting trajectory mean $\hat{\mu}_m$ and log-variance $\log \hat{\sigma}_m^2$ strictly from $M \setminus \{m\}$ | Killed modality plot switches to **dashed red line** (AI-inferred) |
-| **4. Quantify uncertainty** | 3-member deep ensemble + Validation temperature scaling + split-conformal 90% intervals in [`src/uncertainty.py`](file:///C:/dev/SenseFusion/src/uncertainty.py) | Dashed inferred line displays **shaded 90% conformal uncertainty band**; effective confidence drops visibly |
-| **5. Operate without faking observation / Abstain** | Strict `observed` / `degraded` / `inferred` provenance tags in [`src/state_machine.py`](file:///C:/dev/SenseFusion/src/state_machine.py); zero-oracle `SenseFusionInferencer` + `ABSTAIN` in [`src/inference.py`](file:///C:/dev/SenseFusion/src/inference.py) | Click **Run Scripted Scenario**: kills `HAND`, degrades `CHEST`, triggers **ABSTAIN (`"cannot reliably infer"`)** under multi-sensor loss |
-| **6. Recalibrate when sensor returns** | `INFERRED -> RECALIBRATING -> OBSERVED` requiring $N=3$ healthy consistent windows; drift/inconsistency flags returning sensors | Scripted scenario restores sensors → logs `RECALIBRATING` with recovery RMSE → returns to `OBSERVED` |
+| **1. Detect missing / degraded modalities** | Two-pass [`TwoPassReliabilityEstimator`](src/reliability.py) (`SignalOnly` Pass 1 → LOO residual → `Residual` Pass 2) with separate IMU and HR/ECG quality extractors | Click `Kill`, `Add Noise`, `Freeze`, or `Drift` on any modality; watch reliability $r_m$ drop and fault label update |
+| **2. Estimate reliability of remaining modalities** | Separate IMU/HR MLP scorers predicting $r_m \in [0, 1]$ and 6 fault classes; reliability-weighted fusion in [`SenseFusionNet`](src/models.py) | Observe healthy sensors retaining high $r_m$ while corrupted ones are down-weighted (`DEGRADED`) or masked (`INFERRED`) |
+| **3. Reconstruct temporary missing representation** | Leave-one-modality-out 1D decoders in [`src/models.py`](src/models.py) predicting trajectory mean $\hat{\mu}_m$ and log-variance $\log \hat{\sigma}_m^2$ strictly from $M \setminus \{m\}$ | Killed modality plot switches to **dashed red line** (AI-inferred trajectory) |
+| **4. Quantify uncertainty** | 3-member deep ensemble + Validation temperature scaling + split-conformal 90% intervals in [`src/uncertainty.py`](src/uncertainty.py) | Dashed inferred line displays **shaded 90% conformal uncertainty band**; effective confidence drops visibly |
+| **5. Operate without faking observation / Abstain** | Strict `observed` / `degraded` / `inferred` provenance tags in [`src/state_machine.py`](src/state_machine.py); zero-oracle `SenseFusionInferencer` + `ABSTAIN` in [`src/inference.py`](src/inference.py) | Click **Run Scripted Scenario**: kills `HAND`, degrades `CHEST`, kills `ANKLE`, triggers **ABSTAIN (`"cannot reliably infer"`)** under multi-sensor loss |
+| **6. Recalibrate when sensor returns** | `INFERRED -> RECALIBRATING -> OBSERVED` requiring $N=3$ healthy consistent windows; drift/inconsistency flags returning sensors | Scripted scenario restores sensors → logs `RECALIBRATING` (still tagged `inferred`) with recovery RMSE → returns to `OBSERVED` |
 
 ---
 
@@ -64,7 +77,7 @@ SenseFusion uses the **UCI MHEALTH (Mobile HEALTH)** dataset (`10` subjects, `12
 
 All test inference runs **zero-oracle** (masks and states come strictly from `TwoPassReliabilityEstimator` and `MultimodalStateManager`), and fault scenarios use **unseen evaluation severities** (`UNSEEN_EVAL_SEVERITIES`) not used during training (`DELAY` omitted per scope cut).
 
-> **Important Comparison Caveat (Oracle Baselines):** In Section 5.1, the `zero_fill`, `last_hold`, and `linear_interp` baselines have **oracle knowledge of which modality failed** (`faulted_mods` is passed directly to [`_naive_imputation_baselines`](file:///C:/dev/SenseFusion/scripts/evaluate.py#L186-L249) while remaining sensors keep weight `1.0`), and `linear_interp` also reads sample `0` of the next window (non-causal). SenseFusion receives zero ground-truth masks or fault labels.
+> **Important Comparison Caveat (Oracle Baselines):** In Section 5.1, the `zero_fill`, `last_hold`, and `linear_interp` baselines receive **oracle knowledge of which modality failed** (`faulted_mods` is passed directly to [`_naive_imputation_baselines`](scripts/evaluate.py#L186-L249) while remaining sensors keep weight `1.0`), and `linear_interp` is **non-causal** (reads sample `0` of the next window `i + 1`). SenseFusion receives zero ground-truth masks or fault labels.
 
 ### 5.1 Scenario Accuracy, Per-Subject Breakdown, Calibration & Baselines
 
@@ -114,7 +127,19 @@ Validation-only drift thresholding (`drift_prob_threshold = 0.960`) plus requiri
 | `drift_HR_unseen` | 0.9331 | 0.9154 | 0.9283 | 0.9607 | 0.9344 |
 | `mixed_HAND_drop_CHEST_noise` | 0.9283 | 0.9145 | 0.9009 | 0.9546 | 0.9246 |
 - **Risk-Coverage (`results/risk_coverage.json`):** Selective accuracy rises monotonically as high-entropy samples abstain: `83.59%` (`100%` coverage) → `90.72%` (`84.1%` coverage) → `96.13%` (`52.4%` coverage) → `99.65%` (`10.0%` coverage).
-- **Unseen-Severity Fault Detection (`results/detection.json`):** Binary Fault F1 = **`0.9210`**, Macro-F1 = **`0.7209`**, Mean Window-Hop Delay = **`0.0326` windows / `0.0326 s`** (measured from the first `2.0 s` window overlapping `[onset, end)`), Mean Physical Onset-to-Emission Latency = **`1.6124 s`** (`645` detected events, `2,161` unflagged events). Per-class F1: `healthy=0.9735` (`P=0.9683, R=0.9786`), `dropout=0.9999` (`P=1.0000, R=0.9998`), `stuck=0.9991` (`P=0.9981, R=1.0000`), `noise=0.8990` (`P=0.9922, R=0.8218`), `drift=0.4540` (**`P=0.4451, R=0.4632`** — **do NOT rely on this model for drift detection**).
+- **Unseen-Severity Fault Detection (`results/detection.json`):** Binary Fault F1 = **`0.9210`**, Macro-F1 = **`0.7209`**, Mean Window-Hop Delay = **`0.0516` windows / `0.0516 s`** (measured from the first `2.0 s` window overlapping `[onset, end)`), Mean Physical Onset-to-Emission Latency = **`1.5491 s`**:
+  - **Window-Level F1 (`per_class`):** `healthy=0.9735` (`P=0.9683, R=0.9786`), `dropout=0.9999` (`P=1.0000, R=0.9998`), `stuck=0.9991` (`P=0.9981, R=1.0000`), `noise=0.8990` (`P=0.9922, R=0.8218`), `drift=0.4540` (**`P=0.4451, R=0.4632`** — weak; **do NOT rely on this model for drift detection**).
+  - **Event-Level Recall (`per_class_events`):** Across the 14 faulted scenarios, `8,811` raw fault events were injected along continuous streams; `6,005` fell completely inside excluded `activityID == 0` transient/null gaps (`0` kept windows), leaving **`2,806` overlapping events**, of which **`2,423` (`86.35%`) were detected** and **`383` (`13.65%`) were unflagged** (`not` caught on any overlapping window). Per failure type:
+
+| Failure Type | Raw Injected Events | Skipped in Transient Gaps (`act == 0`) | Overlapping Events | Detected Events | Unflagged Events | Event-Level Recall | Mean Hop Delay (`s`) | Mean Onset-to-Emission Latency (`s`) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`dropout`** | `4,675` | `3,157` | `1,518` | **`1,518`** | `0` | **`100.0%`** | `0.000` | `1.5652` |
+| **`stuck`** | `425` | `287` | `138` | **`138`** | `0` | **`100.0%`** | `0.000` | `1.5652` |
+| **`noise`** | `2,671` | `1,849` | `822` | `605` | `217` *(mainly subtle 18 dB chest bursts)* | **`73.60%`** | `0.0926` | `1.4122` |
+| **`drift`** | `1,040` | `712` | `328` | `162` | `166` | **`49.39%`** | `0.4259` | `1.8951` |
+| **Total (All Faults)** | `8,811` | `6,005` | `2,806` | `2,423` | `383` | `86.35%` | `0.0516` | `1.5491` |
+
+*(Note: A pre-fix evaluation run reported `645 detected / 2,161 unflagged` due to a scenario/modality index offset mismatch in `evaluate.py` where `all_fault_pred` was flattened across 4 modalities while `all_win_starts` was appended once per scenario; that alignment bug is fixed and verified by `test_detection_metrics_multi_modality_alignment`.)*
 - **Recovery (`results/recovery.json`):** `HAND` outage (`steps 4–10`) transitions `OBSERVED -> INFERRED -> RECALIBRATING (steps 11–12) -> OBSERVED (step 13+)`, with `mean_post_restore_rmse = 0.0708`.
 
 ### 5.3 Figures (`results/figures/`)
@@ -130,25 +155,44 @@ Validation-only drift thresholding (`drift_prob_threshold = 0.960`) plus requiri
 
 ## 6. How to Run
 
+### Option A — Quick Clean-Clone Dashboard & Tests (No `data/raw` Required)
+A compact **`2.40 MB`** continuous replay sample (`demo/subject9_replay.npz`, Subject 9, 6 contiguous Test activities) and the **`4.14 MB`** trained model bundle (`checkpoints/sensefusion_bundle.pt`) are committed directly in the repository so the test suite and interactive dashboard run immediately on a clean clone:
+
 ```powershell
-# 1. Setup virtual environment
+git clone https://github.com/umme-rumana10/SenseFusion.git
+cd SenseFusion
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 
-# 2. Verify dataset download, splits, and subject x activity matrix
-.\.venv\Scripts\python.exe scripts/data_summary.py
-
-# 3. Run full unit & guardrail test suite (31 tests)
+# Run test suite (test_cached_splits_have_no_subject_overlap skips cleanly if data/processed is absent)
 .\.venv\Scripts\python.exe -m pytest tests/ -v
 
-# 4. (Optional) Re-train 3-member ensemble + 2-pass reliability + calibration
-#    (A compact 4.14 MB trained bundle is already committed at checkpoints/sensefusion_bundle.pt)
+# Launch interactive Streamlit + Plotly replay dashboard using bundled Subject 9 cache
+.\.venv\Scripts\streamlit.exe run app/dashboard.py
+```
+
+### Option B — Full UCI MHEALTH Download, Training & Evaluation
+To reproduce dataset preprocessing, model training, calibration, and full Test-split evaluation from scratch:
+
+```powershell
+# 1. Download/verify full UCI MHEALTH dataset into data/raw/ (git-ignored)
+#    (If network download from UCI fails, download MHEALTHDATASET.zip manually from
+#     https://archive.ics.uci.edu/dataset/319/mhealth+dataset and extract to data/raw/)
+.\.venv\Scripts\python.exe scripts/download_data.py
+
+# 2. Build processed split caches (data/processed/) and print subject x activity matrix
+.\.venv\Scripts\python.exe scripts/data_summary.py
+
+# 3. Run full test suite (all 33 tests run with zero skips)
+.\.venv\Scripts\python.exe -m pytest tests/ -v
+
+# 4. (Optional) Re-train 3-member ensemble + 2-pass reliability + Validation calibration
 .\.venv\Scripts\python.exe scripts/train.py --n-members 3 --max-epochs 10 --threads-per-worker 2
 
 # 5. Run full zero-oracle evaluation & regenerate results/*.json + results/figures/*.png
-.\.venv\Scripts\python.exe scripts/evaluate.py --split test --n-workers 5
+.\.venv\Scripts\python.exe scripts/evaluate.py --split test --n-workers 4
 
-# 6. Launch interactive Streamlit + Plotly replay dashboard
+# 6. Launch interactive dashboard (automatically uses full Test subjects 9 & 10 when present)
 .\.venv\Scripts\streamlit.exe run app/dashboard.py
 ```
 

@@ -715,21 +715,23 @@ def main() -> int:
             healthy_overall = meta_s["overall"]
 
         if meta_s["faulted_mods"]:
-            for m_idx in range(len(MODALITIES)):
+            for m_idx, mod_name in enumerate(MODALITIES):
+                offset = (s_idx * len(MODALITIES) + m_idx) * 10_000_000
                 all_fault_true.append(flab_s[:, m_idx])
                 all_fault_pred.append(pfault_s[:, m_idx])
-            all_events.extend([
-                FailureEvent(
-                    e["modality"],
-                    FailureType(e["failure_type"]),
-                    e["onset"] + s_idx * 10_000_000,
-                    e["duration"],
-                    e["severity"],
-                    {},
-                )
-                for e in meta_s["events"]
-            ])
-            all_win_starts.append(w_starts + s_idx * 10_000_000)
+                all_win_starts.append(w_starts + offset)
+                all_events.extend([
+                    FailureEvent(
+                        e["modality"],
+                        FailureType(e["failure_type"]),
+                        e["onset"] + offset,
+                        e["duration"],
+                        e["severity"],
+                        {},
+                    )
+                    for e in meta_s["events"]
+                    if e["modality"] == mod_name
+                ])
 
         mixed_entropies.append(entropies)
         mixed_correct.append((argmax_preds == y_s).astype(np.int64))

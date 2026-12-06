@@ -37,11 +37,71 @@
       "support": 0
     }
   },
+  "per_class_events": {
+    "dropout": {
+      "total_events": 4675,
+      "no_overlap_transient_events": 3157,
+      "overlapping_events": 1518,
+      "detected_events": 1518,
+      "unflagged_events": 0,
+      "event_recall": 1.0,
+      "mean_detection_delay_windows": 0.0,
+      "mean_detection_delay_seconds": 0.0,
+      "mean_onset_to_emission_latency_seconds": 1.565217391304348
+    },
+    "noise": {
+      "total_events": 2671,
+      "no_overlap_transient_events": 1849,
+      "overlapping_events": 822,
+      "detected_events": 605,
+      "unflagged_events": 217,
+      "event_recall": 0.7360097323600974,
+      "mean_detection_delay_windows": 0.09256198347107437,
+      "mean_detection_delay_seconds": 0.09256198347107437,
+      "mean_onset_to_emission_latency_seconds": 1.4122314049586777
+    },
+    "stuck": {
+      "total_events": 425,
+      "no_overlap_transient_events": 287,
+      "overlapping_events": 138,
+      "detected_events": 138,
+      "unflagged_events": 0,
+      "event_recall": 1.0,
+      "mean_detection_delay_windows": 0.0,
+      "mean_detection_delay_seconds": 0.0,
+      "mean_onset_to_emission_latency_seconds": 1.565217391304348
+    },
+    "drift": {
+      "total_events": 1040,
+      "no_overlap_transient_events": 712,
+      "overlapping_events": 328,
+      "detected_events": 162,
+      "unflagged_events": 166,
+      "event_recall": 0.49390243902439024,
+      "mean_detection_delay_windows": 0.42592592592592593,
+      "mean_detection_delay_seconds": 0.42592592592592593,
+      "mean_onset_to_emission_latency_seconds": 1.8950617283950617
+    },
+    "delay": {
+      "total_events": 0,
+      "no_overlap_transient_events": 0,
+      "overlapping_events": 0,
+      "detected_events": 0,
+      "unflagged_events": 0,
+      "event_recall": null,
+      "mean_detection_delay_windows": null,
+      "mean_detection_delay_seconds": null,
+      "mean_onset_to_emission_latency_seconds": null
+    }
+  },
   "macro_f1": 0.720904134551474,
   "binary_fault_f1": 0.9210043196544276,
-  "mean_detection_delay_windows": 0.03255813953488372,
-  "mean_detection_delay_seconds": 0.03255813953488372,
-  "mean_onset_to_emission_latency_seconds": 1.6124031007751938,
-  "detected_events": 645,
-  "missed_events": 2161
+  "mean_detection_delay_windows": 0.051588939331407346,
+  "mean_detection_delay_seconds": 0.051588939331407346,
+  "mean_onset_to_emission_latency_seconds": 1.5490713990920346,
+  "total_input_events": 8811,
+  "no_overlap_transient_events": 6005,
+  "overlapping_events": 2806,
+  "detected_events": 2423,
+  "missed_events": 383
 }
