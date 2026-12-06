@@ -46,6 +46,13 @@ from src.state_machine import ModalityState, Provenance
 
 CKPT_PATH = PROJECT_ROOT / "checkpoints" / "sensefusion_bundle.pt"
 
+MODALITY_LABELS = {
+    "HAND": "HAND — Right Wrist IMU (9ch: acc/gyro/mag)",
+    "CHEST": "CHEST — Chest Accelerometer (3ch: acc)",
+    "ANKLE": "ANKLE — Left Ankle IMU (9ch: acc/gyro/mag)",
+    "HR": "HR / ECG — Chest ECG Lead 1 + Causal Age (2ch)",
+}
+
 PROVENANCE_COLORS = {
     Provenance.OBSERVED: "#10b981",
     Provenance.DEGRADED: "#f59e0b",
@@ -134,7 +141,7 @@ def _plot_modality_signal(
 ) -> go.Figure:
     """Plot modality trajectory with distinct style for observed / degraded / inferred."""
     t_axis = np.arange(signal.shape[0]) * 0.02
-    y_vals = signal[:, 0]  # Primary channel (acc_x for IMU, bpm_norm for HR)
+    y_vals = signal[:, 0]  # Primary channel (acc_x for IMU, ECG lead 1 for HR)
 
     fig = go.Figure()
     if prov == Provenance.OBSERVED:
@@ -180,12 +187,13 @@ def _plot_modality_signal(
             )
         )
 
+    label_title = MODALITY_LABELS.get(mod, mod)
     fig.update_layout(
-        title=f"{mod} | {state.value} ({prov.value}) | r={reliability:.2f}",
-        height=230,
-        margin=dict(l=20, r=15, t=35, b=25),
+        title=f"{label_title}<br><sup>{state.value} ({prov.value}) | r={reliability:.2f}</sup>",
+        height=245,
+        margin=dict(l=20, r=15, t=48, b=25),
         xaxis_title="Window time (s)",
-        yaxis_title="Normalized Ch 0",
+        yaxis_title="Norm Ch 0 (acc_x / ECG1)",
         showlegend=True,
         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
     )
@@ -193,8 +201,9 @@ def _plot_modality_signal(
 
 
 def main() -> None:
-    st.set_page_config(page_title="SenseFusion — Missing-Sensor Intelligence", layout="wide")
+    st.set_page_config(page_title="SenseFusion (MHEALTH) — Missing-Sensor Intelligence", layout="wide")
     st.title("SenseFusion: Missing-Sensor Intelligence & Uncertainty Replay")
+    st.caption("Dataset: UCI MHEALTH (50 Hz) • Modalities: HAND (Wrist 9ch), CHEST (Acc 3ch), ANKLE (Ankle 9ch), HR/ECG (Lead 1 + Age 2ch) • Simulated Faults")
 
     try:
         inferencer, test_segs, act_names = load_inferencer_and_data()
@@ -258,7 +267,7 @@ def main() -> None:
             "Inject Drift": FailureType.DRIFT,
         }
         for mod in MODALITIES:
-            st.subheader(mod)
+            st.subheader(MODALITY_LABELS[mod])
             cols = st.columns(5)
             for idx_b, (label, ftype) in enumerate(fault_options.items()):
                 short = label.split(" ")[0]
@@ -343,7 +352,8 @@ def main() -> None:
         rel_m = step_res.modality_reliability[mod]
         with grid[idx_m]:
             st.markdown(
-                f"**{mod}** — State: `{st_m.value}` | Provenance: `{pr_m.value.upper()}` | "
+                f"**{MODALITY_LABELS[mod]}**  \n"
+                f"State: `{st_m.value}` | Provenance: `{pr_m.value.upper()}` | "
                 f"Reliability: `{rel_m:.2f}` | Fault: `{step_res.predicted_fault_types[mod].name}`"
             )
             fig = _plot_modality_signal(

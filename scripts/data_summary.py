@@ -1,4 +1,4 @@
-"""Verify PAMAP2 readme/columns, HR update cadence, and print subject x activity window matrix."""
+"""Verify MHEALTH columns, physiological update cadence, and print subject x activity window matrix."""
 
 from __future__ import annotations
 

@@ -39,9 +39,20 @@ flowchart LR
 
 ---
 
-## 4. Dataset & Training Summary (MHEALTH)
+## 4. Dataset, Channel-to-Modality Mapping & Training Summary (UCI MHEALTH)
 
-Due to slow UCI transfer throttling on PAMAP2, [`src/data.py`](file:///C:/dev/SenseFusion/src/data.py) uses the isolated **UCI MHEALTH** fallback (`10` subjects, `12` activities, `50.0 Hz` native):
+SenseFusion uses the **UCI MHEALTH (Mobile HEALTH)** dataset (`10` subjects, `12` physical activities, native **`50.0 Hz`** sampling across all sensors; null/transient class `activityID == 0` excluded):
+
+| SenseFusion Modality | MHEALTH Location | Raw Log Columns (1-based) | Channels (`C`) | Signals |
+| :--- | :--- | :---: | :---: | :--- |
+| **`HAND`** | Right wrist IMU | `15–23` | `9` | `acc (x,y,z)`, `gyro (x,y,z)`, `mag (x,y,z)` |
+| **`CHEST`** | Chest accelerometer | `1–3` | `3` | `acc (x,y,z)` |
+| **`ANKLE`** | Left ankle IMU | `6–14` | `9` | `acc (x,y,z)`, `gyro (x,y,z)`, `mag (x,y,z)` |
+| **`HR`** *(ECG / Physio)* | Chest ECG Lead 1 + causal age | `4` *(+ causal age)* | `2` | `ecg_lead1_norm` (train-only z-scored), `hr_age_sec` (seconds since last valid update; stale if `> 0.50 s`) |
+
+*(Raw column `5`, ECG Lead 2, is unused so cross-modal physiological reconstruction predicts `1` channel: `ecg_lead1_norm`.)*
+
+- **Subject-Wise Split & Windowing:** `2.0 s` (`100` samples @ `50 Hz`), **50% overlap** (`stride = 50`) for Train/Val/Test evaluation (`stride = 25–50` for live dashboard replay); null/transient class `0` excluded (`10,955` train / `3,370` val / `3,352` test transient windows dropped):
 - **Train (`[1, 2, 3, 4, 5, 6]`):** `4,013` windows (`12/12` activities)
 - **Validation (`[7, 8]`):** `1,296` windows (`12/12` activities) — used exclusively for early stopping, temperature scaling, split-conformal quantiles, and abstention threshold
 - **Test (`[9, 10]`):** `1,315` windows (`666` Subject 9 + `649` Subject 10; `12/12` activities; `2,626` replay windows at `stride=25`)
@@ -76,8 +87,25 @@ All test inference runs **zero-oracle** (masks and states come strictly from `Tw
 ### 5.2 Calibration, Risk-Coverage, Fault Detection & Recovery (`results/*.json`)
 - **Temperature Scaling (`T = 1.5765`):** Reduced Validation ECE from `0.1308` to `0.1055`. On healthy Test (`9, 10`), uncalibrated ECE was `0.0775` and post-scaling ECE was `0.1171` (cross-subject shift: Test predictions were already slightly underconfident relative to Validation).
 - **Split-Conformal 90% Interval Coverage (`alpha = 0.10`, multipliers `HAND=2.0155, CHEST=2.1490, ANKLE=1.6406, HR=1.8203`):**
-  - Across most scenarios and modalities, empirical Test coverage meets or exceeds `90%` (`0.9006`–`0.9666`).
-  - **Honest undercovering:** `CHEST` undercovers slightly below nominal `0.90` in `dropout_ANKLE` (`0.8852`), `stuck_ANKLE_unseen` (`0.8852`), `pair_CHEST_ANKLE` (`0.8851`), and `pair_HAND_HR` (`0.8961`), driven by Subject `10` chest placement shift.
+  - Across most scenarios and modalities, empirical Test coverage meets or exceeds `90%` (`0.9006`–`0.9666`), but `CHEST` undercovers slightly below nominal `0.90` on `dropout_ANKLE` (`0.8852`), `stuck_ANKLE_unseen` (`0.8852`), `pair_CHEST_ANKLE` (`0.8851`), and `pair_HAND_HR` (`0.8961`):
+
+| Scenario | `HAND` Cov | `CHEST` Cov | `ANKLE` Cov | `HR` Cov | Mean Cov |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| `healthy` | 0.9363 | 0.9164 | 0.9295 | 0.9600 | 0.9356 |
+| `dropout_HAND` | 0.9361 | 0.9141 | 0.9271 | 0.9606 | 0.9345 |
+| `dropout_CHEST` | 0.9280 | 0.9164 | 0.9194 | 0.9560 | 0.9300 |
+| `dropout_ANKLE` | 0.9437 | **0.8852** | 0.9295 | 0.9617 | 0.9300 |
+| `dropout_HR` | 0.9334 | 0.9077 | 0.9260 | 0.9600 | 0.9318 |
+| `pair_HAND_HR` | 0.9334 | **0.8961** | 0.9206 | 0.9605 | 0.9277 |
+| `pair_CHEST_ANKLE` | 0.9365 | **0.8851** | 0.9195 | 0.9592 | 0.9251 |
+| `pair_HAND_ANKLE` | 0.9433 | 0.9098 | 0.9265 | 0.9666 | 0.9366 |
+| `noise_HAND_unseen` | 0.9361 | 0.9140 | 0.9275 | 0.9607 | 0.9346 |
+| `noise_CHEST_subtle` | 0.9339 | 0.9164 | 0.9303 | 0.9595 | 0.9350 |
+| `noise_HR_unseen` | 0.9370 | 0.9205 | 0.9340 | 0.9601 | 0.9379 |
+| `stuck_ANKLE_unseen` | 0.9437 | **0.8852** | 0.9295 | 0.9617 | 0.9300 |
+| `drift_HAND_unseen` | 0.9361 | 0.9153 | 0.9279 | 0.9609 | 0.9351 |
+| `drift_HR_unseen` | 0.9347 | 0.9132 | 0.9306 | 0.9600 | 0.9346 |
+| `mixed_HAND_drop_CHEST_noise` | 0.9283 | 0.9141 | 0.9006 | 0.9546 | 0.9244 |
 - **Risk-Coverage (`results/risk_coverage.json`):** Selective accuracy rises monotonically as high-entropy samples abstain: `78.43%` (100% coverage) → `85.94%` (84.1% coverage) → `95.11%` (52.4% coverage) → `99.29%` (10.0% coverage).
 - **Unseen-Severity Fault Detection (`results/detection.json`):** Binary Fault F1 = **`0.8925`**, Macro-F1 = **`0.7161`**, Mean Detection Delay = **`0.1297` windows / `0.130 s`** (`748` detected events). Per-class F1: `healthy=0.9602`, `dropout=0.9999`, `stuck=0.9991`, `noise=0.8937`, `drift=0.4440` (`P=0.3142, R=0.7561`).
 - **Recovery (`results/recovery.json`):** `HAND` outage (`steps 4–10`) transitions `OBSERVED -> INFERRED -> RECALIBRATING (steps 11–12) -> OBSERVED (step 13+)`, with `mean_post_restore_rmse = 0.0708`.
@@ -120,7 +148,9 @@ python -m venv .venv
 ---
 
 ## 7. Honest Limitations & Where Baselines Win
-1. **Cross-Subject False `DRIFT` Alarms (Why Single-Fault Baselines Beat SenseFusion on 9 Scenarios):** On clean Test data, the 3-member ensemble with uniform weights `[1,1,1,1]` achieves **`92.93%`** accuracy. However, Subject `9`/`10` chest/ankle sensor placement offsets produce nonzero cross-modal residuals and causal drift scores that trigger false `DRIFT` classifications (`drift` precision `0.3142`), causing the state machine to needlessly infer healthy `CHEST`/`HAND` windows and reducing `healthy` accuracy to `79.39%`. Consequently, uniform-weight naive baselines (`zero_fill`/`last_hold`/`linear_interp`) outperform SenseFusion on single-modality faults (`dropout_ANKLE`, `dropout_HR`, `noise_HR_unseen`, `drift_HR_unseen`, `stuck_ANKLE_unseen`, `dropout_HAND`, `noise_HAND_unseen`, `drift_HAND_unseen`, and `pair_HAND_HR`), whereas SenseFusion clearly wins on multi-sensor outages (`pair_CHEST_ANKLE`, `pair_HAND_ANKLE`, `mixed_HAND_drop_CHEST_noise`) and `dropout_CHEST`.
-2. **HR/ECG Reconstruction Limits:** Predicting instantaneous 50 Hz ECG waveform phase from IMU motion is physically underdetermined; LOO reconstruction RMSE (`0.6329`) matches `zero_fill` (`0.6312`, z-score mean), reflected honestly by wide uncertainty bands (`coverage = 0.9600`).
-3. **Simulated Faults & Dataset Size:** Failures are synthetic corruptions injected onto public MHEALTH streams (`10` subjects, `2` held-out test subjects), not hardware sensor faults.
-4. **Scope Cuts:** `DELAY` faults, exhaustive pairwise combinations, 5-member ensemble scaling, int8 quantization, and retrained available-modality-only classifiers were cut to meet the Dec 6 hackathon deadline.
+1. **Small Val/Test Subject Counts:** Validation (`[7, 8]`) and Test (`[9, 10]`) contain **only 2 subjects each**, limiting statistical diversity for cross-subject calibration and interval generalization.
+2. **Null Class Excluded & 50% Overlapping Windows:** The null/transient class (`activityID == 0`) was excluded (`10,955` train / `3,370` val / `3,352` test windows dropped), and training/validation/evaluation windows overlap by **50%** (`stride = 50` on `100`-sample `2.0 s` windows), meaning consecutive evaluation windows share 1 second of context.
+3. **Simulated Failures Only:** All sensor faults (`DROPOUT`, `NOISE`, `STUCK`, `DRIFT`) are synthetically injected onto public MHEALTH streams rather than captured from real hardware sensor failures.
+4. **Cross-Subject False `DRIFT` Alarms (Why Single-Fault Baselines Beat SenseFusion on 9 Scenarios):** On clean Test data, the 3-member ensemble with uniform weights `[1,1,1,1]` achieves **`92.93%`** accuracy. However, Subject `9`/`10` chest/ankle sensor placement offsets produce nonzero cross-modal residuals and causal drift scores that trigger false `DRIFT` classifications (`drift` precision `0.3142`), causing the state machine to needlessly infer healthy `CHEST`/`HAND` windows and reducing `healthy` accuracy to `79.39%`. Consequently, uniform-weight naive baselines (`zero_fill`/`last_hold`/`linear_interp`) outperform SenseFusion on single-modality faults (`dropout_ANKLE`, `dropout_HR`, `noise_HR_unseen`, `drift_HR_unseen`, `stuck_ANKLE_unseen`, `dropout_HAND`, `noise_HAND_unseen`, `drift_HAND_unseen`, and `pair_HAND_HR`), whereas SenseFusion clearly wins on multi-sensor outages (`pair_CHEST_ANKLE`, `pair_HAND_ANKLE`, `mixed_HAND_drop_CHEST_noise`) and `dropout_CHEST`.
+5. **HR/ECG Reconstruction Limits:** Predicting instantaneous 50 Hz ECG waveform phase from IMU motion is physically underdetermined; LOO reconstruction RMSE (`0.6329`) matches `zero_fill` (`0.6312`, z-score mean), reflected honestly by wide uncertainty bands (`coverage = 0.9600`).
+6. **Scope Cuts:** `DELAY` faults, exhaustive pairwise combinations, 5-member ensemble scaling, int8 quantization, and retrained available-modality-only classifiers were cut to meet the Dec 6 hackathon deadline.
