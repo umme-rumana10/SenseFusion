@@ -1,0 +1,1716 @@
+{
+  "split": "test",
+  "scenarios": {
+    "healthy": {
+      "overall": {
+        "n_windows": 1315,
+        "argmax_accuracy": 0.7939163498098859,
+        "argmax_macro_f1": 0.7532728219045337,
+        "abstain_rate": 0.12015209125475285,
+        "selective_accuracy": 0.874675885911841,
+        "selective_macro_f1": 0.813583744768276,
+        "mean_entropy": 0.9389108419418335,
+        "ece": 0.1171369438388955
+      },
+      "per_subject": {
+        "9": {
+          "n_windows": 666,
+          "argmax_accuracy": 0.7687687687687688,
+          "argmax_macro_f1": 0.7151245724743328,
+          "abstain_rate": 0.08858858858858859,
+          "selective_accuracy": 0.8434925864909391,
+          "mean_entropy": 0.8442582488059998,
+          "ece": 0.11083003265542667,
+          "coverage_and_rmse": {
+            "HAND": {
+              "coverage": 0.9535502168835502,
+              "mean_half_width": 1.419318437576294,
+              "rmse": 0.8517445921897888
+            },
+            "CHEST": {
+              "coverage": 0.9081231231231232,
+              "mean_half_width": 1.2683995962142944,
+              "rmse": 0.9409531950950623
+            },
+            "ANKLE": {
+              "coverage": 0.9259476142809476,
+              "mean_half_width": 1.1591455936431885,
+              "rmse": 0.8881543278694153
+            },
+            "HR": {
+              "coverage": 0.9494444444444444,
+              "mean_half_width": 1.5824373960494995,
+              "rmse": 0.686981201171875
+            }
+          }
+        },
+        "10": {
+          "n_windows": 649,
+          "argmax_accuracy": 0.8197226502311248,
+          "argmax_macro_f1": 0.7690773181844611,
+          "abstain_rate": 0.15254237288135594,
+          "selective_accuracy": 0.9090909090909091,
+          "mean_entropy": 1.0360426902770996,
+          "ece": 0.17403039469373613,
+          "coverage_and_rmse": {
+            "HAND": {
+              "coverage": 0.918618387262455,
+              "mean_half_width": 1.3937991857528687,
+              "rmse": 0.7881804704666138
+            },
+            "CHEST": {
+              "coverage": 0.9248895737031331,
+              "mean_half_width": 1.4021228551864624,
+              "rmse": 0.9061034321784973
+            },
+            "ANKLE": {
+              "coverage": 0.9332203389830509,
+              "mean_half_width": 1.1436684131622314,
+              "rmse": 0.9024103283882141
+            },
+            "HR": {
+              "coverage": 0.9708782742681048,
+              "mean_half_width": 1.6860089302062988,
+              "rmse": 0.5721628069877625
+            }
+          }
+        }
+      },
+      "coverage_and_rmse": {
+        "HAND": {
+          "coverage": 0.9363100971694127,
+          "mean_half_width": 1.4067238569259644,
+          "rmse": 0.8209887146949768
+        },
+        "CHEST": {
+          "coverage": 0.9163979721166033,
+          "mean_half_width": 1.3343968391418457,
+          "rmse": 0.9239179491996765
+        },
+        "ANKLE": {
+          "coverage": 0.9295369666244191,
+          "mean_half_width": 1.151507019996643,
+          "rmse": 0.895218551158905
+        },
+        "HR": {
+          "coverage": 0.960022813688213,
+          "mean_half_width": 1.6335537433624268,
+          "rmse": 0.6329227685928345
+        }
+      }
+    },
+    "dropout_HAND": {
+      "overall": {
+        "n_windows": 1315,
+        "argmax_accuracy": 0.8015209125475286,
+        "argmax_macro_f1": 0.7841519881486921,
+        "abstain_rate": 0.1247148288973384,
+        "selective_accuracy": 0.840139009556907,
+        "selective_macro_f1": 0.7708834563289574,
+        "mean_entropy": 1.0196682214736938,
+        "ece": 0.1137872029846612
+      },
+      "per_subject": {
+        "9": {
+          "n_windows": 666,
+          "argmax_accuracy": 0.7537537537537538,
+          "argmax_macro_f1": 0.7213671252180452,
+          "abstain_rate": 0.03153153153153153,
+          "selective_accuracy": 0.7782945736434108,
+          "mean_entropy": 0.9302117228507996,
+          "ece": 0.0782337862181592,
+          "coverage_and_rmse": {
+            "HAND": {
+              "coverage": 0.9532098765432099,
+              "mean_half_width": 1.4180827140808105,
+              "rmse": 0.8519756197929382
+            },
+            "CHEST": {
+              "coverage": 0.9028678678678679,
+              "mean_half_width": 1.3332806825637817,
+              "rmse": 0.973910391330719
+            },
+            "ANKLE": {
+              "coverage": 0.9198031364698032,
+              "mean_half_width": 1.1656349897384644,
+              "rmse": 0.8919839859008789
+            },
+            "HR": {
+              "coverage": 0.9496096096096096,
+              "mean_half_width": 1.611024260520935,
+              "rmse": 0.6868753433227539
+            }
+          }
+        },
+        "10": {
+          "n_windows": 649,
+          "argmax_accuracy": 0.8505392912172574,
+          "argmax_macro_f1": 0.8125476404765212,
+          "abstain_rate": 0.22033898305084745,
+          "selective_accuracy": 0.9189723320158103,
+          "mean_entropy": 1.111467719078064,
+          "ece": 0.21407461928660035,
+          "coverage_and_rmse": {
+            "HAND": {
+              "coverage": 0.9185190891970553,
+              "mean_half_width": 1.3931180238723755,
+              "rmse": 0.7880116105079651
+            },
+            "CHEST": {
+              "coverage": 0.9256651258346174,
+              "mean_half_width": 1.38956618309021,
+              "rmse": 0.8909605741500854
+            },
+            "ANKLE": {
+              "coverage": 0.9345146379044684,
+              "mean_half_width": 1.2187803983688354,
+              "rmse": 0.9039894342422485
+            },
+            "HR": {
+              "coverage": 0.9718027734976887,
+              "mean_half_width": 1.717677116394043,
+              "rmse": 0.5716350078582764
+            }
+          }
+        }
+      },
+      "coverage_and_rmse": {
+        "HAND": {
+          "coverage": 0.9360887198986059,
+          "mean_half_width": 1.40576171875,
+          "rmse": 0.8210301399230957
+        },
+        "CHEST": {
+          "coverage": 0.9141191381495564,
+          "mean_half_width": 1.361059546470642,
+          "rmse": 0.9338929653167725
+        },
+        "ANKLE": {
+          "coverage": 0.9270637938318547,
+          "mean_half_width": 1.1918641328811646,
+          "rmse": 0.8979291915893555
+        },
+        "HR": {
+          "coverage": 0.9605627376425856,
+          "mean_half_width": 1.6636613607406616,
+          "rmse": 0.6326291561126709
+        }
+      }
+    },
+    "dropout_CHEST": {
+      "overall": {
+        "n_windows": 1315,
+        "argmax_accuracy": 0.8045627376425856,
+        "argmax_macro_f1": 0.7691719252590437,
+        "abstain_rate": 0.16197718631178706,
+        "selective_accuracy": 0.8602540834845736,
+        "selective_macro_f1": 0.8195389497858733,
+        "mean_entropy": 1.0164337158203125,
+        "ece": 0.11588457777472956
+      },
+      "per_subject": {
+        "9": {
+          "n_windows": 666,
+          "argmax_accuracy": 0.7777777777777778,
+          "argmax_macro_f1": 0.7305945776271349,
+          "abstain_rate": 0.16216216216216217,
+          "selective_accuracy": 0.8351254480286738,
+          "mean_entropy": 0.9290472865104675,
+          "ece": 0.11503248391029716,
+          "coverage_and_rmse": {
+            "HAND": {
+              "coverage": 0.9270770770770771,
+              "mean_half_width": 1.3694788217544556,
+              "rmse": 0.8686607480049133
+            },
+            "CHEST": {
+              "coverage": 0.9081231231231232,
+              "mean_half_width": 1.2683998346328735,
+              "rmse": 0.9409531950950623
+            },
+            "ANKLE": {
+              "coverage": 0.9303336670003337,
+              "mean_half_width": 1.1835523843765259,
+              "rmse": 0.8888489007949829
+            },
+            "HR": {
+              "coverage": 0.9414714714714715,
+              "mean_half_width": 1.4886653423309326,
+              "rmse": 0.6865893602371216
+            }
+          }
+        },
+        "10": {
+          "n_windows": 649,
+          "argmax_accuracy": 0.8320493066255779,
+          "argmax_macro_f1": 0.7875557216735812,
+          "abstain_rate": 0.1617873651771957,
+          "selective_accuracy": 0.8860294117647058,
+          "mean_entropy": 1.1061091423034668,
+          "ece": 0.17512986869859767,
+          "coverage_and_rmse": {
+            "HAND": {
+              "coverage": 0.9290070193460024,
+              "mean_half_width": 1.4174882173538208,
+              "rmse": 0.78156578540802
+            },
+            "CHEST": {
+              "coverage": 0.924894709809964,
+              "mean_half_width": 1.4021223783493042,
+              "rmse": 0.9061034917831421
+            },
+            "ANKLE": {
+              "coverage": 0.908221195000856,
+              "mean_half_width": 1.1461414098739624,
+              "rmse": 0.9389355778694153
+            },
+            "HR": {
+              "coverage": 0.9709090909090909,
+              "mean_half_width": 1.675858497619629,
+              "rmse": 0.5719591975212097
+            }
+          }
+        }
+      },
+      "coverage_and_rmse": {
+        "HAND": {
+          "coverage": 0.9280295732995353,
+          "mean_half_width": 1.3931732177734375,
+          "rmse": 0.8268236517906189
+        },
+        "CHEST": {
+          "coverage": 0.9164005069708492,
+          "mean_half_width": 1.3343967199325562,
+          "rmse": 0.9239178895950317
+        },
+        "ANKLE": {
+          "coverage": 0.9194203633291086,
+          "mean_half_width": 1.1650887727737427,
+          "rmse": 0.9139116406440735
+        },
+        "HR": {
+          "coverage": 0.956,
+          "mean_half_width": 1.5810519456863403,
+          "rmse": 0.6326165199279785
+        }
+      }
+    },
+    "dropout_ANKLE": {
+      "overall": {
+        "n_windows": 1315,
+        "argmax_accuracy": 0.7832699619771863,
+        "argmax_macro_f1": 0.7678665559952917,
+        "abstain_rate": 0.19467680608365018,
+        "selective_accuracy": 0.8923512747875354,
+        "selective_macro_f1": 0.7821685552347066,
+        "mean_entropy": 1.0287479162216187,
+        "ece": 0.1623618408074397
+      },
+      "per_subject": {
+        "9": {
+          "n_windows": 666,
+          "argmax_accuracy": 0.8453453453453453,
+          "argmax_macro_f1": 0.8269042335386682,
+          "abstain_rate": 0.11261261261261261,
+          "selective_accuracy": 0.9204737732656514,
+          "mean_entropy": 0.8648360967636108,
+          "ece": 0.15938985502129202,
+          "coverage_and_rmse": {
+            "HAND": {
+              "coverage": 0.962339005672339,
+              "mean_half_width": 1.5033788681030273,
+              "rmse": 0.8587394952774048
+            },
+            "CHEST": {
+              "coverage": 0.9043043043043043,
+              "mean_half_width": 1.3635785579681396,
+              "rmse": 0.9542793035507202
+            },
+            "ANKLE": {
+              "coverage": 0.925633967300634,
+              "mean_half_width": 1.158327341079712,
+              "rmse": 0.8882554769515991
+            },
+            "HR": {
+              "coverage": 0.9533483483483484,
+              "mean_half_width": 1.6552280187606812,
+              "rmse": 0.6874879002571106
+            }
+          }
+        },
+        "10": {
+          "n_windows": 649,
+          "argmax_accuracy": 0.7195685670261941,
+          "argmax_macro_f1": 0.6802397743921168,
+          "abstain_rate": 0.27889060092449924,
+          "selective_accuracy": 0.8568376068376068,
+          "mean_entropy": 1.1969530582427979,
+          "ece": 0.16541167425539902,
+          "coverage_and_rmse": {
+            "HAND": {
+              "coverage": 0.924567711008389,
+              "mean_half_width": 1.4218398332595825,
+              "rmse": 0.8012917637825012
+            },
+            "CHEST": {
+              "coverage": 0.8656702619414484,
+              "mean_half_width": 1.464475154876709,
+              "rmse": 0.9945651292800903
+            },
+            "ANKLE": {
+              "coverage": 0.933391542544085,
+              "mean_half_width": 1.145797848701477,
+              "rmse": 0.9023094773292542
+            },
+            "HR": {
+              "coverage": 0.9702619414483822,
+              "mean_half_width": 1.6635684967041016,
+              "rmse": 0.5725551843643188
+            }
+          }
+        }
+      },
+      "coverage_and_rmse": {
+        "HAND": {
+          "coverage": 0.9436975073933249,
+          "mean_half_width": 1.4631363153457642,
+          "rmse": 0.8308835625648499
+        },
+        "CHEST": {
+          "coverage": 0.8852370088719899,
+          "mean_half_width": 1.413374900817871,
+          "rmse": 0.974370002746582
+        },
+        "ANKLE": {
+          "coverage": 0.9294626108998733,
+          "mean_half_width": 1.1521435976028442,
+          "rmse": 0.8952192068099976
+        },
+        "HR": {
+          "coverage": 0.9616958174904943,
+          "mean_half_width": 1.6593443155288696,
+          "rmse": 0.6333763599395752
+        }
+      }
+    },
+    "dropout_HR": {
+      "overall": {
+        "n_windows": 1315,
+        "argmax_accuracy": 0.7870722433460076,
+        "argmax_macro_f1": 0.7479298870395382,
+        "abstain_rate": 0.029657794676806085,
+        "selective_accuracy": 0.8079937304075235,
+        "selective_macro_f1": 0.7624518655001656,
+        "mean_entropy": 0.7797538638114929,
+        "ece": 0.10378256788045283
+      },
+      "per_subject": {
+        "9": {
+          "n_windows": 666,
+          "argmax_accuracy": 0.7657657657657657,
+          "argmax_macro_f1": 0.7124737598375951,
+          "abstain_rate": 0.03153153153153153,
+          "selective_accuracy": 0.7906976744186046,
+          "mean_entropy": 0.6840873956680298,
+          "ece": 0.12624093453894863,
+          "coverage_and_rmse": {
+            "HAND": {
+              "coverage": 0.9503703703703704,
+              "mean_half_width": 1.4206304550170898,
+              "rmse": 0.8481264114379883
+            },
+            "CHEST": {
+              "coverage": 0.895055055055055,
+              "mean_half_width": 1.2323564291000366,
+              "rmse": 0.9453284740447998
+            },
+            "ANKLE": {
+              "coverage": 0.924607941274608,
+              "mean_half_width": 1.1516345739364624,
+              "rmse": 0.8867428302764893
+            },
+            "HR": {
+              "coverage": 0.9494444444444444,
+              "mean_half_width": 1.5824326276779175,
+              "rmse": 0.6869812607765198
+            }
+          }
+        },
+        "10": {
+          "n_windows": 649,
+          "argmax_accuracy": 0.8089368258859785,
+          "argmax_macro_f1": 0.7647832153977837,
+          "abstain_rate": 0.02773497688751926,
+          "selective_accuracy": 0.8256735340729001,
+          "mean_entropy": 0.8779264092445374,
+          "ece": 0.15573385307344337,
+          "coverage_and_rmse": {
+            "HAND": {
+              "coverage": 0.9160075329566855,
+              "mean_half_width": 1.392098069190979,
+              "rmse": 0.7887799143791199
+            },
+            "CHEST": {
+              "coverage": 0.9206009244992296,
+              "mean_half_width": 1.4129815101623535,
+              "rmse": 0.900849461555481
+            },
+            "ANKLE": {
+              "coverage": 0.9275004280089025,
+              "mean_half_width": 1.1370891332626343,
+              "rmse": 0.9026470184326172
+            },
+            "HR": {
+              "coverage": 0.9708782742681048,
+              "mean_half_width": 1.6860089302062988,
+              "rmse": 0.5721628069877625
+            }
+          }
+        }
+      },
+      "coverage_and_rmse": {
+        "HAND": {
+          "coverage": 0.9334110688635403,
+          "mean_half_width": 1.4065487384796143,
+          "rmse": 0.819374144077301
+        },
+        "CHEST": {
+          "coverage": 0.9076628643852979,
+          "mean_half_width": 1.32150137424469,
+          "rmse": 0.9236441254615784
+        },
+        "ANKLE": {
+          "coverage": 0.9260354879594423,
+          "mean_half_width": 1.144455909729004,
+          "rmse": 0.8946274518966675
+        },
+        "HR": {
+          "coverage": 0.960022813688213,
+          "mean_half_width": 1.6335513591766357,
+          "rmse": 0.6329228281974792
+        }
+      }
+    },
+    "pair_HAND_HR": {
+      "overall": {
+        "n_windows": 1315,
+        "argmax_accuracy": 0.7847908745247149,
+        "argmax_macro_f1": 0.770478849199419,
+        "abstain_rate": 0.03269961977186312,
+        "selective_accuracy": 0.7900943396226415,
+        "selective_macro_f1": 0.7654519670547405,
+        "mean_entropy": 0.8071247935295105,
+        "ece": 0.0945376127844981
+      },
+      "per_subject": {
+        "9": {
+          "n_windows": 666,
+          "argmax_accuracy": 0.7252252252252253,
+          "argmax_macro_f1": 0.7007025553544523,
+          "abstain_rate": 0.006006006006006006,
+          "selective_accuracy": 0.729607250755287,
+          "mean_entropy": 0.7050116062164307,
+          "ece": 0.12017781965367426,
+          "coverage_and_rmse": {
+            "HAND": {
+              "coverage": 0.9503703703703704,
+              "mean_half_width": 1.4206304550170898,
+              "rmse": 0.8481264114379883
+            },
+            "CHEST": {
+              "coverage": 0.8818218218218218,
+              "mean_half_width": 1.2839120626449585,
+              "rmse": 0.9941647052764893
+            },
+            "ANKLE": {
+              "coverage": 0.9129796463129797,
+              "mean_half_width": 1.1486808061599731,
+              "rmse": 0.8904412984848022
+            },
+            "HR": {
+              "coverage": 0.9495195195195195,
+              "mean_half_width": 1.6106655597686768,
+              "rmse": 0.6868666410446167
+            }
+          }
+        },
+        "10": {
+          "n_windows": 649,
+          "argmax_accuracy": 0.8459167950693375,
+          "argmax_macro_f1": 0.8128969566136696,
+          "abstain_rate": 0.060092449922958396,
+          "selective_accuracy": 0.8557377049180328,
+          "mean_entropy": 0.9119127988815308,
+          "ece": 0.17207083776478407,
+          "coverage_and_rmse": {
+            "HAND": {
+              "coverage": 0.9160109570279061,
+              "mean_half_width": 1.3921177387237549,
+              "rmse": 0.7887773513793945
+            },
+            "CHEST": {
+              "coverage": 0.9106522855675399,
+              "mean_half_width": 1.369805097579956,
+              "rmse": 0.8832001090049744
+            },
+            "ANKLE": {
+              "coverage": 0.9284916966272898,
+              "mean_half_width": 1.1975380182266235,
+              "rmse": 0.9038489460945129
+            },
+            "HR": {
+              "coverage": 0.9718027734976887,
+              "mean_half_width": 1.717848539352417,
+              "rmse": 0.5716361999511719
+            }
+          }
+        }
+      },
+      "coverage_and_rmse": {
+        "HAND": {
+          "coverage": 0.933412758766371,
+          "mean_half_width": 1.4065585136413574,
+          "rmse": 0.8193729519844055
+        },
+        "CHEST": {
+          "coverage": 0.8960506970849176,
+          "mean_half_width": 1.3263033628463745,
+          "rmse": 0.9410363435745239
+        },
+        "ANKLE": {
+          "coverage": 0.9206354034643008,
+          "mean_half_width": 1.1727936267852783,
+          "rmse": 0.8970834612846375
+        },
+        "HR": {
+          "coverage": 0.9605171102661597,
+          "mean_half_width": 1.6635642051696777,
+          "rmse": 0.6326248645782471
+        }
+      }
+    },
+    "pair_CHEST_ANKLE": {
+      "overall": {
+        "n_windows": 1315,
+        "argmax_accuracy": 0.7695817490494297,
+        "argmax_macro_f1": 0.754564534034996,
+        "abstain_rate": 0.27452471482889734,
+        "selective_accuracy": 0.9329140461215933,
+        "selective_macro_f1": 0.849044278089762,
+        "mean_entropy": 1.2109994888305664,
+        "ece": 0.17646110649344585
+      },
+      "per_subject": {
+        "9": {
+          "n_windows": 666,
+          "argmax_accuracy": 0.8423423423423423,
+          "argmax_macro_f1": 0.8219562748184925,
+          "abstain_rate": 0.17417417417417416,
+          "selective_accuracy": 0.9290909090909091,
+          "mean_entropy": 1.0672825574874878,
+          "ece": 0.1609693946423115,
+          "coverage_and_rmse": {
+            "HAND": {
+              "coverage": 0.9325025025025026,
+              "mean_half_width": 1.5838876962661743,
+              "rmse": 0.9542297124862671
+            },
+            "CHEST": {
+              "coverage": 0.9043043043043043,
+              "mean_half_width": 1.3635801076889038,
+              "rmse": 0.9542799592018127
+            },
+            "ANKLE": {
+              "coverage": 0.9304037370704037,
+              "mean_half_width": 1.1819690465927124,
+              "rmse": 0.8892889022827148
+            },
+            "HR": {
+              "coverage": 0.9483333333333334,
+              "mean_half_width": 1.581140398979187,
+              "rmse": 0.6872239112854004
+            }
+          }
+        },
+        "10": {
+          "n_windows": 649,
+          "argmax_accuracy": 0.6949152542372882,
+          "argmax_macro_f1": 0.6697294285329957,
+          "abstain_rate": 0.37750385208012327,
+          "selective_accuracy": 0.9381188118811881,
+          "mean_entropy": 1.3584808111190796,
+          "ece": 0.19712750923651942,
+          "coverage_and_rmse": {
+            "HAND": {
+              "coverage": 0.9405016264338298,
+              "mean_half_width": 1.4033806324005127,
+              "rmse": 0.8234692215919495
+            },
+            "CHEST": {
+              "coverage": 0.8654545454545455,
+              "mean_half_width": 1.4635591506958008,
+              "rmse": 0.9946350455284119
+            },
+            "ANKLE": {
+              "coverage": 0.9082348912857388,
+              "mean_half_width": 1.1445918083190918,
+              "rmse": 0.9389212727546692
+            },
+            "HR": {
+              "coverage": 0.9702773497688751,
+              "mean_half_width": 1.644136905670166,
+              "rmse": 0.5722914934158325
+            }
+          }
+        }
+      },
+      "coverage_and_rmse": {
+        "HAND": {
+          "coverage": 0.9364503591043515,
+          "mean_half_width": 1.4948009252548218,
+          "rmse": 0.8920933604240417
+        },
+        "CHEST": {
+          "coverage": 0.8851305449936628,
+          "mean_half_width": 1.4129233360290527,
+          "rmse": 0.9744055271148682
+        },
+        "ANKLE": {
+          "coverage": 0.9194626108998732,
+          "mean_half_width": 1.1635220050811768,
+          "rmse": 0.9141210913658142
+        },
+        "HR": {
+          "coverage": 0.9591634980988594,
+          "mean_half_width": 1.6122314929962158,
+          "rmse": 0.6331136226654053
+        }
+      }
+    },
+    "pair_HAND_ANKLE": {
+      "overall": {
+        "n_windows": 1315,
+        "argmax_accuracy": 0.7543726235741445,
+        "argmax_macro_f1": 0.7622420750455333,
+        "abstain_rate": 0.21216730038022813,
+        "selective_accuracy": 0.8137065637065637,
+        "selective_macro_f1": 0.7878642740943308,
+        "mean_entropy": 1.2408772706985474,
+        "ece": 0.1407550255721966
+      },
+      "per_subject": {
+        "9": {
+          "n_windows": 666,
+          "argmax_accuracy": 0.8288288288288288,
+          "argmax_macro_f1": 0.8269129171729767,
+          "abstain_rate": 0.08858858858858859,
+          "selective_accuracy": 0.8319604612850082,
+          "mean_entropy": 1.1635260581970215,
+          "ece": 0.19673956738219966,
+          "coverage_and_rmse": {
+            "HAND": {
+              "coverage": 0.9644277610944277,
+              "mean_half_width": 1.5104944705963135,
+              "rmse": 0.8597856760025024
+            },
+            "CHEST": {
+              "coverage": 0.9054054054054054,
+              "mean_half_width": 1.776239037513733,
+              "rmse": 1.0699999332427979
+            },
+            "ANKLE": {
+              "coverage": 0.922404070737404,
+              "mean_half_width": 1.1775476932525635,
+              "rmse": 0.8895586729049683
+            },
+            "HR": {
+              "coverage": 0.9611561561561561,
+              "mean_half_width": 1.742875099182129,
+              "rmse": 0.687562882900238
+            }
+          }
+        },
+        "10": {
+          "n_windows": 649,
+          "argmax_accuracy": 0.6779661016949152,
+          "argmax_macro_f1": 0.6753146629858073,
+          "abstain_rate": 0.3389830508474576,
+          "selective_accuracy": 0.7878787878787878,
+          "mean_entropy": 1.3202545642852783,
+          "ece": 0.13432790107095186,
+          "coverage_and_rmse": {
+            "HAND": {
+              "coverage": 0.9215613764766307,
+              "mean_half_width": 1.3972508907318115,
+              "rmse": 0.7996265292167664
+            },
+            "CHEST": {
+              "coverage": 0.9142937853107345,
+              "mean_half_width": 1.6724387407302856,
+              "rmse": 1.016479730606079
+            },
+            "ANKLE": {
+              "coverage": 0.9307190549563431,
+              "mean_half_width": 1.1982102394104004,
+              "rmse": 0.9050459265708923
+            },
+            "HR": {
+              "coverage": 0.9721571648690293,
+              "mean_half_width": 1.7522215843200684,
+              "rmse": 0.5720593333244324
+            }
+          }
+        }
+      },
+      "coverage_and_rmse": {
+        "HAND": {
+          "coverage": 0.9432716518800169,
+          "mean_half_width": 1.4546045064926147,
+          "rmse": 0.830639660358429
+        },
+        "CHEST": {
+          "coverage": 0.9097921419518378,
+          "mean_half_width": 1.725009799003601,
+          "rmse": 1.043928861618042
+        },
+        "ANKLE": {
+          "coverage": 0.9265078158005915,
+          "mean_half_width": 1.1877453327178955,
+          "rmse": 0.8972355723381042
+        },
+        "HR": {
+          "coverage": 0.9665855513307985,
+          "mean_half_width": 1.7474879026412964,
+          "rmse": 0.6331964731216431
+        }
+      }
+    },
+    "noise_HAND_unseen": {
+      "overall": {
+        "n_windows": 1315,
+        "argmax_accuracy": 0.7954372623574144,
+        "argmax_macro_f1": 0.7768221115868347,
+        "abstain_rate": 0.12395437262357414,
+        "selective_accuracy": 0.8368055555555556,
+        "selective_macro_f1": 0.7702536058203467,
+        "mean_entropy": 1.0169004201889038,
+        "ece": 0.10729079348506129
+      },
+      "per_subject": {
+        "9": {
+          "n_windows": 666,
+          "argmax_accuracy": 0.7522522522522522,
+          "argmax_macro_f1": 0.7214664297042651,
+          "abstain_rate": 0.03153153153153153,
+          "selective_accuracy": 0.7751937984496124,
+          "mean_entropy": 0.9277684688568115,
+          "ece": 0.08510418392874457,
+          "coverage_and_rmse": {
+            "HAND": {
+              "coverage": 0.9533216549883217,
+              "mean_half_width": 1.418514609336853,
+              "rmse": 0.8518811464309692
+            },
+            "CHEST": {
+              "coverage": 0.9032182182182182,
+              "mean_half_width": 1.328135371208191,
+              "rmse": 0.9721469879150391
+            },
+            "ANKLE": {
+              "coverage": 0.9210193526860193,
+              "mean_half_width": 1.1666531562805176,
+              "rmse": 0.891936182975769
+            },
+            "HR": {
+              "coverage": 0.9498198198198198,
+              "mean_half_width": 1.6107017993927002,
+              "rmse": 0.6874330639839172
+            }
+          }
+        },
+        "10": {
+          "n_windows": 649,
+          "argmax_accuracy": 0.8397534668721109,
+          "argmax_macro_f1": 0.7984252646652813,
+          "abstain_rate": 0.21879815100154082,
+          "selective_accuracy": 0.9151873767258383,
+          "mean_entropy": 1.1083669662475586,
+          "ece": 0.20754564818689375,
+          "coverage_and_rmse": {
+            "HAND": {
+              "coverage": 0.9183855504194487,
+              "mean_half_width": 1.3920772075653076,
+              "rmse": 0.7878470420837402
+            },
+            "CHEST": {
+              "coverage": 0.9249768875192604,
+              "mean_half_width": 1.394594430923462,
+              "rmse": 0.8920938372612
+            },
+            "ANKLE": {
+              "coverage": 0.9342047594589967,
+              "mean_half_width": 1.2153736352920532,
+              "rmse": 0.9041581153869629
+            },
+            "HR": {
+              "coverage": 0.9719106317411402,
+              "mean_half_width": 1.7172393798828125,
+              "rmse": 0.5717482566833496
+            }
+          }
+        }
+      },
+      "coverage_and_rmse": {
+        "HAND": {
+          "coverage": 0.9360794254330376,
+          "mean_half_width": 1.4054666757583618,
+          "rmse": 0.8209025263786316
+        },
+        "CHEST": {
+          "coverage": 0.91395690747782,
+          "mean_half_width": 1.3609353303909302,
+          "rmse": 0.9334962368011475
+        },
+        "ANKLE": {
+          "coverage": 0.9275268272074356,
+          "mean_half_width": 1.190698504447937,
+          "rmse": 0.8979889750480652
+        },
+        "HR": {
+          "coverage": 0.960722433460076,
+          "mean_half_width": 1.663281798362732,
+          "rmse": 0.6329863667488098
+        }
+      }
+    },
+    "noise_CHEST_subtle": {
+      "overall": {
+        "n_windows": 1315,
+        "argmax_accuracy": 0.7931558935361217,
+        "argmax_macro_f1": 0.7524032153499722,
+        "abstain_rate": 0.132319391634981,
+        "selective_accuracy": 0.8694127957931639,
+        "selective_macro_f1": 0.8113970837543318,
+        "mean_entropy": 0.9558820128440857,
+        "ece": 0.11058882481698301
+      },
+      "per_subject": {
+        "9": {
+          "n_windows": 666,
+          "argmax_accuracy": 0.7687687687687688,
+          "argmax_macro_f1": 0.7152389972255758,
+          "abstain_rate": 0.11261261261261261,
+          "selective_accuracy": 0.8392554991539763,
+          "mean_entropy": 0.8566643595695496,
+          "ece": 0.10059789856811902,
+          "coverage_and_rmse": {
+            "HAND": {
+              "coverage": 0.946312979646313,
+              "mean_half_width": 1.4199508428573608,
+              "rmse": 0.8572849035263062
+            },
+            "CHEST": {
+              "coverage": 0.908088088088088,
+              "mean_half_width": 1.2683647871017456,
+              "rmse": 0.9409574866294861
+            },
+            "ANKLE": {
+              "coverage": 0.9285735735735736,
+              "mean_half_width": 1.169148325920105,
+              "rmse": 0.8888477683067322
+            },
+            "HR": {
+              "coverage": 0.948033033033033,
+              "mean_half_width": 1.575814127922058,
+              "rmse": 0.6869814395904541
+            }
+          }
+        },
+        "10": {
+          "n_windows": 649,
+          "argmax_accuracy": 0.8181818181818182,
+          "argmax_macro_f1": 0.7659548984893682,
+          "abstain_rate": 0.15254237288135594,
+          "selective_accuracy": 0.9018181818181819,
+          "mean_entropy": 1.0576987266540527,
+          "ece": 0.16567302071625722,
+          "coverage_and_rmse": {
+            "HAND": {
+              "coverage": 0.9211915767847971,
+              "mean_half_width": 1.4083248376846313,
+              "rmse": 0.7876622676849365
+            },
+            "CHEST": {
+              "coverage": 0.9248895737031331,
+              "mean_half_width": 1.4021228551864624,
+              "rmse": 0.9061034321784973
+            },
+            "ANKLE": {
+              "coverage": 0.9321537407978085,
+              "mean_half_width": 1.1685625314712524,
+              "rmse": 0.9165943264961243
+            },
+            "HR": {
+              "coverage": 0.9712326656394453,
+              "mean_half_width": 1.6948480606079102,
+              "rmse": 0.572181224822998
+            }
+          }
+        }
+      },
+      "coverage_and_rmse": {
+        "HAND": {
+          "coverage": 0.9339146599070554,
+          "mean_half_width": 1.4142130613327026,
+          "rmse": 0.8236594200134277
+        },
+        "CHEST": {
+          "coverage": 0.9163802281368821,
+          "mean_half_width": 1.3343793153762817,
+          "rmse": 0.9239200949668884
+        },
+        "ANKLE": {
+          "coverage": 0.9303405154203633,
+          "mean_half_width": 1.1688591241836548,
+          "rmse": 0.9026483297348022
+        },
+        "HR": {
+          "coverage": 0.9594828897338403,
+          "mean_half_width": 1.6345616579055786,
+          "rmse": 0.632931113243103
+        }
+      }
+    },
+    "noise_HR_unseen": {
+      "overall": {
+        "n_windows": 1315,
+        "argmax_accuracy": 0.7878326996197719,
+        "argmax_macro_f1": 0.7492111622373044,
+        "abstain_rate": 0.05247148288973384,
+        "selective_accuracy": 0.8274478330658106,
+        "selective_macro_f1": 0.7797604957752352,
+        "mean_entropy": 0.8407547473907471,
+        "ece": 0.11201161232284718
+      },
+      "per_subject": {
+        "9": {
+          "n_windows": 666,
+          "argmax_accuracy": 0.7672672672672672,
+          "argmax_macro_f1": 0.7132969346847201,
+          "abstain_rate": 0.05855855855855856,
+          "selective_accuracy": 0.8149920255183413,
+          "mean_entropy": 0.7426692843437195,
+          "ece": 0.1300185755029455,
+          "coverage_and_rmse": {
+            "HAND": {
+              "coverage": 0.9566566566566567,
+              "mean_half_width": 1.4589369297027588,
+              "rmse": 0.8467804789543152
+            },
+            "CHEST": {
+              "coverage": 0.9104304304304305,
+              "mean_half_width": 1.290647029876709,
+              "rmse": 0.9437766671180725
+            },
+            "ANKLE": {
+              "coverage": 0.9252052052052052,
+              "mean_half_width": 1.1681097745895386,
+              "rmse": 0.887550950050354
+            },
+            "HR": {
+              "coverage": 0.9495495495495495,
+              "mean_half_width": 1.5829495191574097,
+              "rmse": 0.6869802474975586
+            }
+          }
+        },
+        "10": {
+          "n_windows": 649,
+          "argmax_accuracy": 0.8089368258859785,
+          "argmax_macro_f1": 0.7646771853981368,
+          "abstain_rate": 0.046224961479198766,
+          "selective_accuracy": 0.840064620355412,
+          "mean_entropy": 0.9414095282554626,
+          "ece": 0.1599415230273466,
+          "coverage_and_rmse": {
+            "HAND": {
+              "coverage": 0.9168806711179592,
+              "mean_half_width": 1.4213078022003174,
+              "rmse": 0.791080117225647
+            },
+            "CHEST": {
+              "coverage": 0.930929635336415,
+              "mean_half_width": 1.5025198459625244,
+              "rmse": 0.8987289667129517
+            },
+            "ANKLE": {
+              "coverage": 0.9430422872795754,
+              "mean_half_width": 1.2149709463119507,
+              "rmse": 0.9040393233299255
+            },
+            "HR": {
+              "coverage": 0.9708782742681048,
+              "mean_half_width": 1.6860089302062988,
+              "rmse": 0.5721628069877625
+            }
+          }
+        }
+      },
+      "coverage_and_rmse": {
+        "HAND": {
+          "coverage": 0.9370257710181664,
+          "mean_half_width": 1.4403656721115112,
+          "rmse": 0.8197634816169739
+        },
+        "CHEST": {
+          "coverage": 0.9205475285171103,
+          "mean_half_width": 1.3952138423919678,
+          "rmse": 0.9218192100524902
+        },
+        "ANKLE": {
+          "coverage": 0.934008449514153,
+          "mean_half_width": 1.191237449645996,
+          "rmse": 0.8957265019416809
+        },
+        "HR": {
+          "coverage": 0.9600760456273765,
+          "mean_half_width": 1.6338131427764893,
+          "rmse": 0.6329222917556763
+        }
+      }
+    },
+    "stuck_ANKLE_unseen": {
+      "overall": {
+        "n_windows": 1315,
+        "argmax_accuracy": 0.7832699619771863,
+        "argmax_macro_f1": 0.7678665559952917,
+        "abstain_rate": 0.19467680608365018,
+        "selective_accuracy": 0.8923512747875354,
+        "selective_macro_f1": 0.7821685552347066,
+        "mean_entropy": 1.0287479162216187,
+        "ece": 0.1623618408074397
+      },
+      "per_subject": {
+        "9": {
+          "n_windows": 666,
+          "argmax_accuracy": 0.8453453453453453,
+          "argmax_macro_f1": 0.8269042335386682,
+          "abstain_rate": 0.11261261261261261,
+          "selective_accuracy": 0.9204737732656514,
+          "mean_entropy": 0.8648360967636108,
+          "ece": 0.15938985502129202,
+          "coverage_and_rmse": {
+            "HAND": {
+              "coverage": 0.962339005672339,
+              "mean_half_width": 1.5033788681030273,
+              "rmse": 0.8587394952774048
+            },
+            "CHEST": {
+              "coverage": 0.9043043043043043,
+              "mean_half_width": 1.3635785579681396,
+              "rmse": 0.9542793035507202
+            },
+            "ANKLE": {
+              "coverage": 0.925633967300634,
+              "mean_half_width": 1.158327341079712,
+              "rmse": 0.8882554769515991
+            },
+            "HR": {
+              "coverage": 0.9533483483483484,
+              "mean_half_width": 1.6552280187606812,
+              "rmse": 0.6874879002571106
+            }
+          }
+        },
+        "10": {
+          "n_windows": 649,
+          "argmax_accuracy": 0.7195685670261941,
+          "argmax_macro_f1": 0.6802397743921168,
+          "abstain_rate": 0.27889060092449924,
+          "selective_accuracy": 0.8568376068376068,
+          "mean_entropy": 1.1969530582427979,
+          "ece": 0.16541167425539902,
+          "coverage_and_rmse": {
+            "HAND": {
+              "coverage": 0.924567711008389,
+              "mean_half_width": 1.4218398332595825,
+              "rmse": 0.8012917637825012
+            },
+            "CHEST": {
+              "coverage": 0.8656702619414484,
+              "mean_half_width": 1.464475154876709,
+              "rmse": 0.9945651292800903
+            },
+            "ANKLE": {
+              "coverage": 0.933391542544085,
+              "mean_half_width": 1.145797848701477,
+              "rmse": 0.9023094773292542
+            },
+            "HR": {
+              "coverage": 0.9702619414483822,
+              "mean_half_width": 1.6635684967041016,
+              "rmse": 0.5725551843643188
+            }
+          }
+        }
+      },
+      "coverage_and_rmse": {
+        "HAND": {
+          "coverage": 0.9436975073933249,
+          "mean_half_width": 1.4631363153457642,
+          "rmse": 0.8308835625648499
+        },
+        "CHEST": {
+          "coverage": 0.8852370088719899,
+          "mean_half_width": 1.413374900817871,
+          "rmse": 0.974370002746582
+        },
+        "ANKLE": {
+          "coverage": 0.9294626108998733,
+          "mean_half_width": 1.1521435976028442,
+          "rmse": 0.8952192068099976
+        },
+        "HR": {
+          "coverage": 0.9616958174904943,
+          "mean_half_width": 1.6593443155288696,
+          "rmse": 0.6333763599395752
+        }
+      }
+    },
+    "drift_HAND_unseen": {
+      "overall": {
+        "n_windows": 1315,
+        "argmax_accuracy": 0.7977186311787072,
+        "argmax_macro_f1": 0.7790587156547581,
+        "abstain_rate": 0.12623574144486693,
+        "selective_accuracy": 0.8398607484769365,
+        "selective_macro_f1": 0.7720177217720395,
+        "mean_entropy": 1.0164049863815308,
+        "ece": 0.10576693760124903
+      },
+      "per_subject": {
+        "9": {
+          "n_windows": 666,
+          "argmax_accuracy": 0.7537537537537538,
+          "argmax_macro_f1": 0.7236594121604055,
+          "abstain_rate": 0.03753753753753754,
+          "selective_accuracy": 0.7800312012480499,
+          "mean_entropy": 0.9265844225883484,
+          "ece": 0.08242871780116279,
+          "coverage_and_rmse": {
+            "HAND": {
+              "coverage": 0.9533216549883217,
+              "mean_half_width": 1.418514609336853,
+              "rmse": 0.8518811464309692
+            },
+            "CHEST": {
+              "coverage": 0.904024024024024,
+              "mean_half_width": 1.3308870792388916,
+              "rmse": 0.9712141156196594
+            },
+            "ANKLE": {
+              "coverage": 0.921332999666333,
+              "mean_half_width": 1.167417287826538,
+              "rmse": 0.8918031454086304
+            },
+            "HR": {
+              "coverage": 0.9501201201201201,
+              "mean_half_width": 1.6102919578552246,
+              "rmse": 0.687476634979248
+            }
+          }
+        },
+        "10": {
+          "n_windows": 649,
+          "argmax_accuracy": 0.8428351309707242,
+          "argmax_macro_f1": 0.8007430162821964,
+          "abstain_rate": 0.2172573189522342,
+          "selective_accuracy": 0.9153543307086615,
+          "mean_entropy": 1.108578085899353,
+          "ece": 0.20491908318456406,
+          "coverage_and_rmse": {
+            "HAND": {
+              "coverage": 0.9183855504194487,
+              "mean_half_width": 1.3920772075653076,
+              "rmse": 0.7878470420837402
+            },
+            "CHEST": {
+              "coverage": 0.9267745249101181,
+              "mean_half_width": 1.4065266847610474,
+              "rmse": 0.8935983777046204
+            },
+            "ANKLE": {
+              "coverage": 0.9346430405752439,
+              "mean_half_width": 1.2152347564697266,
+              "rmse": 0.90413498878479
+            },
+            "HR": {
+              "coverage": 0.9719722650231125,
+              "mean_half_width": 1.720178246498108,
+              "rmse": 0.5717869997024536
+            }
+          }
+        }
+      },
+      "coverage_and_rmse": {
+        "HAND": {
+          "coverage": 0.9360794254330376,
+          "mean_half_width": 1.4054666757583618,
+          "rmse": 0.8209025263786316
+        },
+        "CHEST": {
+          "coverage": 0.9152522179974651,
+          "mean_half_width": 1.368217945098877,
+          "rmse": 0.9337146282196045
+        },
+        "ANKLE": {
+          "coverage": 0.9279019856358259,
+          "mean_half_width": 1.1910169124603271,
+          "rmse": 0.8979105353355408
+        },
+        "HR": {
+          "coverage": 0.9609049429657794,
+          "mean_half_width": 1.664524793624878,
+          "rmse": 0.6330275535583496
+        }
+      }
+    },
+    "drift_HR_unseen": {
+      "overall": {
+        "n_windows": 1315,
+        "argmax_accuracy": 0.7878326996197719,
+        "argmax_macro_f1": 0.7510539535286722,
+        "abstain_rate": 0.05247148288973384,
+        "selective_accuracy": 0.8274478330658106,
+        "selective_macro_f1": 0.7810604106567854,
+        "mean_entropy": 0.8504517078399658,
+        "ece": 0.11469648342168831
+      },
+      "per_subject": {
+        "9": {
+          "n_windows": 666,
+          "argmax_accuracy": 0.7687687687687688,
+          "argmax_macro_f1": 0.7154865921169745,
+          "abstain_rate": 0.057057057057057055,
+          "selective_accuracy": 0.8152866242038217,
+          "mean_entropy": 0.7579889297485352,
+          "ece": 0.12083216221840891,
+          "coverage_and_rmse": {
+            "HAND": {
+              "coverage": 0.9521788455121788,
+              "mean_half_width": 1.4357774257659912,
+              "rmse": 0.8500232100486755
+            },
+            "CHEST": {
+              "coverage": 0.9023323323323323,
+              "mean_half_width": 1.253109097480774,
+              "rmse": 0.943869411945343
+            },
+            "ANKLE": {
+              "coverage": 0.9247063730397064,
+              "mean_half_width": 1.1597087383270264,
+              "rmse": 0.8872030377388
+            },
+            "HR": {
+              "coverage": 0.9494444444444444,
+              "mean_half_width": 1.5824373960494995,
+              "rmse": 0.686981201171875
+            }
+          }
+        },
+        "10": {
+          "n_windows": 649,
+          "argmax_accuracy": 0.8073959938366718,
+          "argmax_macro_f1": 0.7667466665650956,
+          "abstain_rate": 0.04776579352850539,
+          "selective_accuracy": 0.8398058252427184,
+          "mean_entropy": 0.9453364014625549,
+          "ece": 0.15470215173090918,
+          "coverage_and_rmse": {
+            "HAND": {
+              "coverage": 0.9166923472008218,
+              "mean_half_width": 1.4050079584121704,
+              "rmse": 0.7900345325469971
+            },
+            "CHEST": {
+              "coverage": 0.9243605546995377,
+              "mean_half_width": 1.4500436782836914,
+              "rmse": 0.9010511040687561
+            },
+            "ANKLE": {
+              "coverage": 0.9366581064886149,
+              "mean_half_width": 1.1767820119857788,
+              "rmse": 0.9039252996444702
+            },
+            "HR": {
+              "coverage": 0.9708782742681048,
+              "mean_half_width": 1.6860089302062988,
+              "rmse": 0.5721628069877625
+            }
+          }
+        }
+      },
+      "coverage_and_rmse": {
+        "HAND": {
+          "coverage": 0.9346649767638361,
+          "mean_half_width": 1.4205917119979858,
+          "rmse": 0.8209646344184875
+        },
+        "CHEST": {
+          "coverage": 0.9132040557667934,
+          "mean_half_width": 1.3503035306930542,
+          "rmse": 0.9229853749275208
+        },
+        "ANKLE": {
+          "coverage": 0.9306049852133502,
+          "mean_half_width": 1.1681349277496338,
+          "rmse": 0.8954951167106628
+        },
+        "HR": {
+          "coverage": 0.960022813688213,
+          "mean_half_width": 1.6335537433624268,
+          "rmse": 0.6329227685928345
+        }
+      }
+    },
+    "mixed_HAND_drop_CHEST_noise": {
+      "overall": {
+        "n_windows": 1315,
+        "argmax_accuracy": 0.7399239543726236,
+        "argmax_macro_f1": 0.7260450826805518,
+        "abstain_rate": 0.1726235741444867,
+        "selective_accuracy": 0.7895220588235294,
+        "selective_macro_f1": 0.7206564740127641,
+        "mean_entropy": 1.1178690195083618,
+        "ece": 0.10057431767648617
+      },
+      "per_subject": {
+        "9": {
+          "n_windows": 666,
+          "argmax_accuracy": 0.6891891891891891,
+          "argmax_macro_f1": 0.6490987203606066,
+          "abstain_rate": 0.07207207207207207,
+          "selective_accuracy": 0.7119741100323624,
+          "mean_entropy": 1.0625584125518799,
+          "ece": 0.13299277899143577,
+          "coverage_and_rmse": {
+            "HAND": {
+              "coverage": 0.9281064397731065,
+              "mean_half_width": 1.3696812391281128,
+              "rmse": 0.8681835532188416
+            },
+            "CHEST": {
+              "coverage": 0.9027977977977978,
+              "mean_half_width": 1.3332241773605347,
+              "rmse": 0.9739094972610474
+            },
+            "ANKLE": {
+              "coverage": 0.907399065732399,
+              "mean_half_width": 1.2786171436309814,
+              "rmse": 0.9389187693595886
+            },
+            "HR": {
+              "coverage": 0.9385285285285285,
+              "mean_half_width": 1.4608039855957031,
+              "rmse": 0.6864926815032959
+            }
+          }
+        },
+        "10": {
+          "n_windows": 649,
+          "argmax_accuracy": 0.7919876733436055,
+          "argmax_macro_f1": 0.7707550848302417,
+          "abstain_rate": 0.275808936825886,
+          "selective_accuracy": 0.8914893617021277,
+          "mean_entropy": 1.174628496170044,
+          "ece": 0.18638402278691485,
+          "coverage_and_rmse": {
+            "HAND": {
+              "coverage": 0.9284540318438623,
+              "mean_half_width": 1.4165549278259277,
+              "rmse": 0.7816571593284607
+            },
+            "CHEST": {
+              "coverage": 0.9256651258346174,
+              "mean_half_width": 1.3895666599273682,
+              "rmse": 0.8909606337547302
+            },
+            "ANKLE": {
+              "coverage": 0.8935798664612223,
+              "mean_half_width": 1.1927225589752197,
+              "rmse": 0.945284366607666
+            },
+            "HR": {
+              "coverage": 0.9711402157164869,
+              "mean_half_width": 1.6972395181655884,
+              "rmse": 0.5714741945266724
+            }
+          }
+        }
+      },
+      "coverage_and_rmse": {
+        "HAND": {
+          "coverage": 0.9282779890156316,
+          "mean_half_width": 1.392815113067627,
+          "rmse": 0.8266124129295349
+        },
+        "CHEST": {
+          "coverage": 0.9140836501901141,
+          "mean_half_width": 1.361031413078308,
+          "rmse": 0.9338924884796143
+        },
+        "ANKLE": {
+          "coverage": 0.9005787917194761,
+          "mean_half_width": 1.2362251281738281,
+          "rmse": 0.9420657753944397
+        },
+        "HR": {
+          "coverage": 0.9546235741444867,
+          "mean_half_width": 1.57749342918396,
+          "rmse": 0.6323469877243042
+        }
+      }
+    }
+  },
+  "baselines": {
+    "healthy": {},
+    "dropout_HAND": {
+      "zero_fill": {
+        "accuracy": 0.8076045627376426,
+        "macro_f1": 0.7871847578398863,
+        "mean_recon_rmse": 0.9267870187759399
+      },
+      "last_hold": {
+        "accuracy": 0.8311787072243346,
+        "macro_f1": 0.8141930245987186,
+        "mean_recon_rmse": 0.9097511768341064
+      },
+      "linear_interp": {
+        "accuracy": 0.8372623574144487,
+        "macro_f1": 0.8201828127024502,
+        "mean_recon_rmse": 0.8975279331207275
+      }
+    },
+    "dropout_CHEST": {
+      "zero_fill": {
+        "accuracy": 0.7619771863117871,
+        "macro_f1": 0.720651036621784,
+        "mean_recon_rmse": 1.1055296659469604
+      },
+      "last_hold": {
+        "accuracy": 0.7870722433460076,
+        "macro_f1": 0.7538374120049807,
+        "mean_recon_rmse": 1.0941256284713745
+      },
+      "linear_interp": {
+        "accuracy": 0.7923954372623574,
+        "macro_f1": 0.7621421637557498,
+        "mean_recon_rmse": 1.0706429481506348
+      }
+    },
+    "dropout_ANKLE": {
+      "zero_fill": {
+        "accuracy": 0.9346007604562737,
+        "macro_f1": 0.9358031761798045,
+        "mean_recon_rmse": 0.9823158383369446
+      },
+      "last_hold": {
+        "accuracy": 0.9171102661596958,
+        "macro_f1": 0.9186575467069896,
+        "mean_recon_rmse": 1.0109273195266724
+      },
+      "linear_interp": {
+        "accuracy": 0.9102661596958175,
+        "macro_f1": 0.9115799828300867,
+        "mean_recon_rmse": 0.9917262196540833
+      }
+    },
+    "dropout_HR": {
+      "zero_fill": {
+        "accuracy": 0.9049429657794676,
+        "macro_f1": 0.8966510051286726,
+        "mean_recon_rmse": 0.6311846971511841
+      },
+      "last_hold": {
+        "accuracy": 0.9102661596958175,
+        "macro_f1": 0.902640499237544,
+        "mean_recon_rmse": 0.6937377452850342
+      },
+      "linear_interp": {
+        "accuracy": 0.9095057034220533,
+        "macro_f1": 0.9019349930027857,
+        "mean_recon_rmse": 0.6708424091339111
+      }
+    },
+    "pair_HAND_HR": {
+      "zero_fill": {
+        "accuracy": 0.7802281368821293,
+        "macro_f1": 0.7629909804073933,
+        "mean_recon_rmse": 0.778985857963562
+      },
+      "last_hold": {
+        "accuracy": 0.7977186311787072,
+        "macro_f1": 0.7826514199643483,
+        "mean_recon_rmse": 0.8017444610595703
+      },
+      "linear_interp": {
+        "accuracy": 0.8098859315589354,
+        "macro_f1": 0.7929575862940862,
+        "mean_recon_rmse": 0.7841851711273193
+      }
+    },
+    "pair_CHEST_ANKLE": {
+      "zero_fill": {
+        "accuracy": 0.5832699619771863,
+        "macro_f1": 0.4909588957768159,
+        "mean_recon_rmse": 1.0439227521419525
+      },
+      "last_hold": {
+        "accuracy": 0.6288973384030419,
+        "macro_f1": 0.5834618145044329,
+        "mean_recon_rmse": 1.0525264739990234
+      },
+      "linear_interp": {
+        "accuracy": 0.6372623574144487,
+        "macro_f1": 0.5982430110355165,
+        "mean_recon_rmse": 1.031184583902359
+      }
+    },
+    "pair_HAND_ANKLE": {
+      "zero_fill": {
+        "accuracy": 0.5749049429657794,
+        "macro_f1": 0.48810084551441557,
+        "mean_recon_rmse": 0.9545514285564423
+      },
+      "last_hold": {
+        "accuracy": 0.6342205323193917,
+        "macro_f1": 0.5955908476771932,
+        "mean_recon_rmse": 0.9603392481803894
+      },
+      "linear_interp": {
+        "accuracy": 0.6577946768060836,
+        "macro_f1": 0.6258285231127775,
+        "mean_recon_rmse": 0.9446270763874054
+      }
+    },
+    "noise_HAND_unseen": {
+      "zero_fill": {
+        "accuracy": 0.8076045627376426,
+        "macro_f1": 0.7871847578398863,
+        "mean_recon_rmse": 0.9267870187759399
+      },
+      "last_hold": {
+        "accuracy": 0.8372623574144487,
+        "macro_f1": 0.8315714375077808,
+        "mean_recon_rmse": 2.143056631088257
+      },
+      "linear_interp": {
+        "accuracy": 0.8395437262357415,
+        "macro_f1": 0.8320626053285262,
+        "mean_recon_rmse": 1.840311050415039
+      }
+    },
+    "noise_CHEST_subtle": {
+      "zero_fill": {
+        "accuracy": 0.7619771863117871,
+        "macro_f1": 0.720651036621784,
+        "mean_recon_rmse": 1.1055296659469604
+      },
+      "last_hold": {
+        "accuracy": 0.8395437262357415,
+        "macro_f1": 0.8149757716609553,
+        "mean_recon_rmse": 1.076616644859314
+      },
+      "linear_interp": {
+        "accuracy": 0.8463878326996198,
+        "macro_f1": 0.8247336640615633,
+        "mean_recon_rmse": 1.0478901863098145
+      }
+    },
+    "noise_HR_unseen": {
+      "zero_fill": {
+        "accuracy": 0.870722433460076,
+        "macro_f1": 0.8526912260481341,
+        "mean_recon_rmse": 0.6311846971511841
+      },
+      "last_hold": {
+        "accuracy": 0.9003802281368821,
+        "macro_f1": 0.8915246755275802,
+        "mean_recon_rmse": 1.6505272388458252
+      },
+      "linear_interp": {
+        "accuracy": 0.9102661596958175,
+        "macro_f1": 0.9023109135829565,
+        "mean_recon_rmse": 1.4348334074020386
+      }
+    },
+    "stuck_ANKLE_unseen": {
+      "zero_fill": {
+        "accuracy": 0.9346007604562737,
+        "macro_f1": 0.9358031761798045,
+        "mean_recon_rmse": 0.9823158383369446
+      },
+      "last_hold": {
+        "accuracy": 0.8737642585551331,
+        "macro_f1": 0.8668411954375661,
+        "mean_recon_rmse": 1.1019147634506226
+      },
+      "linear_interp": {
+        "accuracy": 0.8760456273764259,
+        "macro_f1": 0.8691238378342426,
+        "mean_recon_rmse": 1.0819796323776245
+      }
+    },
+    "drift_HAND_unseen": {
+      "zero_fill": {
+        "accuracy": 0.8076045627376426,
+        "macro_f1": 0.7871847578398863,
+        "mean_recon_rmse": 0.9267870187759399
+      },
+      "last_hold": {
+        "accuracy": 0.8661596958174905,
+        "macro_f1": 0.8551929483185682,
+        "mean_recon_rmse": 11.160847663879395
+      },
+      "linear_interp": {
+        "accuracy": 0.864638783269962,
+        "macro_f1": 0.8531847997252903,
+        "mean_recon_rmse": 9.588445663452148
+      }
+    },
+    "drift_HR_unseen": {
+      "zero_fill": {
+        "accuracy": 0.870722433460076,
+        "macro_f1": 0.8526912260481341,
+        "mean_recon_rmse": 0.6311846971511841
+      },
+      "last_hold": {
+        "accuracy": 0.9026615969581749,
+        "macro_f1": 0.8970913828265795,
+        "mean_recon_rmse": 11.101797103881836
+      },
+      "linear_interp": {
+        "accuracy": 0.9049429657794676,
+        "macro_f1": 0.8980567435703569,
+        "mean_recon_rmse": 9.580398559570312
+      }
+    },
+    "mixed_HAND_drop_CHEST_noise": {
+      "zero_fill": {
+        "accuracy": 0.68212927756654,
+        "macro_f1": 0.6349968094205555,
+        "mean_recon_rmse": 1.0161583423614502
+      },
+      "last_hold": {
+        "accuracy": 0.6448669201520912,
+        "macro_f1": 0.6241953366980203,
+        "mean_recon_rmse": 1.7577208280563354
+      },
+      "linear_interp": {
+        "accuracy": 0.6555133079847909,
+        "macro_f1": 0.6322212747692824,
+        "mean_recon_rmse": 1.541619062423706
+      }
+    }
+  }
+}

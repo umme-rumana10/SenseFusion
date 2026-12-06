@@ -30,11 +30,13 @@ if str(PROJECT_ROOT) not in sys.path:
 from src.data import (
     ACTIVITY_IDS,
     DEFAULT_PROCESSED_DIR,
+    DEFAULT_RAW_DIR,
     MIN_WINDOW_PURITY,
     REPLAY_STRIDE,
     WINDOW_SAMPLES,
     load_cached_split,
     load_continuous_segments,
+    prepare_and_cache_dataset,
 )
 from src.failures import MODALITIES, FailureType, inject_failure_stream
 from src.inference import SenseFusionInferencer
@@ -88,6 +90,8 @@ def load_inferencer_and_data() -> tuple[SenseFusionInferencer, list[dict[str, An
         abstain_entropy_threshold=float(cal["abstain_entropy_threshold"]),
     )
 
+    if not (DEFAULT_PROCESSED_DIR / "test_streams.npz").exists():
+        prepare_and_cache_dataset(DEFAULT_RAW_DIR, DEFAULT_PROCESSED_DIR)
     _, meta = load_cached_split("test", DEFAULT_PROCESSED_DIR)
     test_segs = load_continuous_segments("test", DEFAULT_PROCESSED_DIR)
     return inferencer, test_segs, meta["activity_names"]

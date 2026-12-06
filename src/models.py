@@ -242,6 +242,20 @@ class SenseFusionNet(nn.Module):
             "has_other_ctx": has_other_ctx,
         }
 
+    def classify_only(
+        self,
+        inputs: Mapping[str, torch.Tensor],
+        weights: torch.Tensor | None = None,
+    ) -> torch.Tensor:
+        """Encode, fuse, and classify without running decoders (fast inference path)."""
+        B = next(iter(inputs.values())).shape[0]
+        device = next(iter(inputs.values())).device
+        if weights is None:
+            weights = torch.ones((B, len(MODALITIES)), dtype=torch.float32, device=device)
+        latents = self.encode_modalities(inputs, weights)
+        z_fused, _ = self.fuse_latents(latents, weights, exclude_idx=None)
+        return self.classifier(z_fused)
+
 
 def sample_modality_dropout_mask(
     batch_size: int,

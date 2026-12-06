@@ -1,0 +1,46 @@
+{
+  "per_class": {
+    "healthy": {
+      "precision": 0.9800018991548761,
+      "recall": 0.9411442849586897,
+      "f1": 0.960180119831789,
+      "support": 54829
+    },
+    "dropout": {
+      "precision": 1.0,
+      "recall": 0.999830866807611,
+      "f1": 0.9999154262516915,
+      "support": 11825
+    },
+    "noise": {
+      "precision": 0.9908833700094309,
+      "recall": 0.8138394009811516,
+      "f1": 0.8936773461865608,
+      "support": 3873
+    },
+    "stuck": {
+      "precision": 0.9981429897864438,
+      "recall": 1.0,
+      "f1": 0.9990706319702602,
+      "support": 1075
+    },
+    "drift": {
+      "precision": 0.3142332789559543,
+      "recall": 0.7561334641805691,
+      "f1": 0.4439642754249496,
+      "support": 2038
+    },
+    "delay": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "f1": 0.0,
+      "support": 0
+    }
+  },
+  "macro_f1": 0.7161346332775418,
+  "binary_fault_f1": 0.8924515026635843,
+  "mean_detection_delay_windows": 0.12967914438502673,
+  "mean_detection_delay_seconds": 0.12967914438502673,
+  "detected_events": 748,
+  "missed_events": 2058
+}

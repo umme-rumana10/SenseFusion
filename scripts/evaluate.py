@@ -14,6 +14,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 from typing import Any
@@ -235,7 +238,7 @@ def _naive_imputation_baselines(
                 end = min(N, start + 256)
                 b_t = {m: torch.from_numpy(var_obs[m][start:end]) for m in MODALITIES}
                 w_uni = torch.ones((end - start, len(MODALITIES)), dtype=torch.float32)
-                mem_p = [F.softmax(mod(b_t, weights=w_uni)["logits"] / temperature, dim=-1) for mod in models]  # type: ignore[operator]
+                mem_p = [F.softmax(mod.classify_only(b_t, weights=w_uni) / temperature, dim=-1) for mod in models]
                 probs_list.append(torch.stack(mem_p, dim=0).mean(dim=0).numpy())
         probs = np.concatenate(probs_list, axis=0)
         y_pred = np.argmax(probs, axis=1)
@@ -262,8 +265,8 @@ def _run_zero_oracle_scenario(
     entropies = np.zeros(N, dtype=np.float32)
     pred_faults = np.zeros((N, len(MODALITIES)), dtype=np.int64)
     pred_states: dict[str, list[ModalityState]] = {m: [] for m in MODALITIES}
-    recon_mu: dict[str, list[np.ndarray]] = {m: [] for m in MODALITIES}
-    recon_std: dict[str, list[np.ndarray]] = {m: [] for m in MODALITIES}
+    recon_mu_loo: dict[str, list[np.ndarray]] = {m: [] for m in MODALITIES}
+    recon_std_loo: dict[str, list[np.ndarray]] = {m: [] for m in MODALITIES}
 
     prev_sid = None
     for i in range(N):
@@ -282,38 +285,11 @@ def _run_zero_oracle_scenario(
         for m_idx, m in enumerate(MODALITIES):
             pred_faults[i, m_idx] = int(res.predicted_fault_types[m])
             pred_states[m].append(res.modality_states[m])
-            recon_mu[m].append(res.output_signals[m] if res.modality_provenance[m] == Provenance.INFERRED else res.output_signals[m])
-            recon_std[m].append(res.output_std[m])
+            recon_mu_loo[m].append(res.recon_mean[m])
+            recon_std_loo[m].append(res.recon_std_raw[m])
 
-    # Wait: for clean conformal & RMSE comparison of cross-modal reconstruction, collect LOO recon_mean directly
-    # without overwriting with observed values! Let's run batched LOO recon under predicted FSM weights?
-    # Better: SenseFusionInferencer already has models & reliability! Let's compute LOO recon_mean from
-    # inferencer's internal two-pass reconstruction in a zero-oracle pass so coverage & RMSE are always defined.
-    recon_mu_loo: dict[str, list[np.ndarray]] = {m: [] for m in MODALITIES}
-    recon_std_loo: dict[str, list[np.ndarray]] = {m: [] for m in MODALITIES}
-    with torch.no_grad():
-        for start in range(0, N, 256):
-            end = min(N, start + 256)
-            b = {m: torch.from_numpy(scen_data[f"obs_{m}"][start:end]) for m in MODALITIES}
-            p1 = inferencer.reliability_estimator.forward_pass1(b)
-            w1 = p1["pass1_weights"]  # type: ignore[assignment]
-            mu_k_list = {m: [] for m in MODALITIES}
-            var_k_list = {m: [] for m in MODALITIES}
-            for model in inferencer.models:
-                o = model(b, weights=w1)
-                for m in MODALITIES:
-                    mu_k_list[m].append(o["recon_mean"][m].numpy())  # type: ignore[index]
-                    var_k_list[m].append(torch.exp(o["recon_logvar"][m]).numpy())  # type: ignore[index]
-            for m in MODALITIES:
-                mu_st = np.stack(mu_k_list[m], axis=0)
-                var_st = np.stack(var_k_list[m], axis=0)
-                mu_bar = mu_st.mean(axis=0)
-                tot_var = np.maximum(var_st.mean(axis=0) + (mu_st.var(axis=0) if len(inferencer.models) > 1 else 0.0), 1e-6)
-                recon_mu_loo[m].append(mu_bar)
-                recon_std_loo[m].append(np.sqrt(tot_var))
-
-    mu_all = {m: np.concatenate(recon_mu_loo[m], axis=0) for m in MODALITIES}
-    std_all = {m: np.concatenate(recon_std_loo[m], axis=0) for m in MODALITIES}
+    mu_all = {m: np.stack(recon_mu_loo[m], axis=0) for m in MODALITIES}
+    std_all = {m: np.stack(recon_std_loo[m], axis=0) for m in MODALITIES}
     targets = {m: scen_data[f"clean_{m}"] for m in MODALITIES}
     cov_dict = evaluate_interval_coverage(mu_all, std_all, targets, inferencer.conformal_q)
 
@@ -327,6 +303,10 @@ def _run_zero_oracle_scenario(
     for sid in sorted(np.unique(sids).tolist()):
         sm = sids == sid
         sm_ans = sm & answered_mask
+        sub_mu = {m: mu_all[m][sm] for m in MODALITIES}
+        sub_std = {m: std_all[m][sm] for m in MODALITIES}
+        sub_tgt = {m: targets[m][sm] for m in MODALITIES}
+        sub_cov = evaluate_interval_coverage(sub_mu, sub_std, sub_tgt, inferencer.conformal_q)
         per_subject[str(sid)] = {
             "n_windows": int(np.sum(sm)),
             "argmax_accuracy": float(accuracy_score(y_true[sm], argmax_preds[sm])),
@@ -334,6 +314,8 @@ def _run_zero_oracle_scenario(
             "abstain_rate": float(np.mean(abstained[sm])),
             "selective_accuracy": float(accuracy_score(y_true[sm_ans], pred_classes[sm_ans])) if np.any(sm_ans) else None,
             "mean_entropy": float(np.mean(entropies[sm])),
+            "ece": compute_ece(probs_all[sm], y_true[sm])["ece"],
+            "coverage_and_rmse": sub_cov,
         }
 
     return {
@@ -532,24 +514,17 @@ def _generate_figures(
         plt.close(fig)
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--processed-dir", type=Path, default=DEFAULT_PROCESSED_DIR)
-    parser.add_argument("--ckpt", type=Path, default=CKPT_PATH)
-    parser.add_argument("--split", type=str, default="test", choices=["val", "test"])
-    parser.add_argument("--stub", action="store_true", help="Run pipeline check with untrained weights into results/stub_check/")
-    args = parser.parse_args()
-
-    torch.set_num_threads(4)
-    out_dir = (RESULTS_DIR / "stub_check") if args.stub else RESULTS_DIR
-    fig_dir = out_dir / "figures"
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    _, meta = load_cached_split(args.split, args.processed_dir)
+def _load_inferencer_and_data(
+    processed_dir: Path,
+    ckpt: Path,
+    split: str,
+    stub: bool,
+) -> tuple[SenseFusionInferencer, list[SenseFusionNet], TwoPassReliabilityEstimator, float, list[dict[str, Any]], list[str]]:
+    _, meta = load_cached_split(split, processed_dir)
     act_names = meta["activity_names"]
-    segments = load_continuous_segments(args.split, args.processed_dir)
+    segments = load_continuous_segments(split, processed_dir)
 
-    if args.stub:
+    if stub:
         in_channels = {m: int(segments[0][m].shape[-1]) for m in MODALITIES}
         target_channels = {m: (1 if m == "HR" else in_channels[m]) for m in MODALITIES}
         models = [SenseFusionNet(num_classes=len(act_names), in_channels=in_channels, target_channels=target_channels) for _ in range(2)]
@@ -558,7 +533,7 @@ def main() -> int:
         conformal_q = {m: 1.645 for m in MODALITIES}
         abstain_thresh = 2.0
     else:
-        bundle = torch.load(args.ckpt, map_location="cpu", weights_only=False)
+        bundle = torch.load(ckpt, map_location="cpu", weights_only=False)
         in_channels = bundle["modality_in_channels"]
         target_channels = bundle["modality_target_channels"]
         models = []
@@ -580,62 +555,188 @@ def main() -> int:
         conformal_q=conformal_q,
         abstain_entropy_threshold=abstain_thresh,
     )
+    return inferencer, models, est, temp, segments, act_names
 
-    scenarios = _build_scenario_specs()
-    scenario_summary: dict[str, Any] = {}
-    baseline_table: dict[str, Any] = {}
 
-    all_fault_true, all_fault_pred = [], []
-    all_events: list[FailureEvent] = []
-    all_win_starts: list[np.ndarray] = []
-    all_states_flat: list[ModalityState] = []
-    mixed_entropies, mixed_correct = [], []
-
-    healthy_res: dict[str, Any] | None = None
-    healthy_y: np.ndarray | None = None
-
-    for s_idx, (scen_name, spec) in enumerate(scenarios.items()):
-        print(f"Evaluating scenario [{s_idx + 1}/{len(scenarios)}]: {scen_name} ...", flush=True)
+def _run_scenario_shard(
+    scenario_indices: list[int],
+    shard_dir: Path,
+    args: argparse.Namespace,
+) -> None:
+    torch.set_num_threads(2)
+    shard_dir.mkdir(parents=True, exist_ok=True)
+    inferencer, models, _, temp, segments, _ = _load_inferencer_and_data(
+        args.processed_dir, args.ckpt, args.split, args.stub
+    )
+    scenarios = list(_build_scenario_specs().items())
+    for s_idx in scenario_indices:
+        scen_name, spec = scenarios[s_idx]
+        print(f"[Worker] Evaluating [{s_idx + 1}/{len(scenarios)}]: {scen_name} ...", flush=True)
         scen_data, evs, w_starts = _apply_scenario_to_segments(segments, spec, seed=500 + s_idx)
         res = _run_zero_oracle_scenario(inferencer, scen_data)
         faulted_mods = list(spec.keys())
         b_res = _naive_imputation_baselines(scen_data, faulted_mods, models, temp)
 
-        baseline_table[scen_name] = b_res
-        scenario_summary[scen_name] = {
+        # Save JSON metadata + compact numpy arrays for aggregation
+        meta_out = {
+            "scen_name": scen_name,
+            "s_idx": s_idx,
+            "faulted_mods": faulted_mods,
             "overall": res["overall"],
             "per_subject": res["per_subject"],
             "coverage_and_rmse": res["coverage_and_rmse"],
+            "baselines": b_res,
+            "events": [
+                {
+                    "modality": e.modality,
+                    "failure_type": int(e.failure_type),
+                    "onset": int(e.onset),
+                    "duration": int(e.duration),
+                    "severity": float(e.severity),
+                }
+                for e in evs
+            ],
+        }
+        with open(shard_dir / f"scen_{s_idx}.json", "w", encoding="utf-8") as f:
+            json.dump(meta_out, f)
+        np.savez_compressed(
+            shard_dir / f"scen_{s_idx}.npz",
+            probs=res["probs"],
+            argmax_preds=res["argmax_preds"],
+            entropies=res["entropies"],
+            y=scen_data["y"],
+            fault_labels=scen_data["fault_labels"],
+            pred_faults=res["pred_faults"],
+            window_starts=w_starts,
+        )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--processed-dir", type=Path, default=DEFAULT_PROCESSED_DIR)
+    parser.add_argument("--ckpt", type=Path, default=CKPT_PATH)
+    parser.add_argument("--split", type=str, default="test", choices=["val", "test"])
+    parser.add_argument("--stub", action="store_true", help="Run pipeline check with untrained weights into results/stub_check/")
+    parser.add_argument("--n-workers", type=int, default=3)
+    parser.add_argument("--scenario-indices", type=str, default=None)
+    parser.add_argument("--shard-dir", type=Path, default=None)
+    args = parser.parse_args()
+
+    if args.scenario_indices is not None:
+        idx_list = [int(x) for x in args.scenario_indices.split(",") if x.strip()]
+        assert args.shard_dir is not None
+        _run_scenario_shard(idx_list, args.shard_dir, args)
+        return 0
+
+    torch.set_num_threads(2)
+    out_dir = (RESULTS_DIR / "stub_check") if args.stub else RESULTS_DIR
+    fig_dir = out_dir / "figures"
+    shard_dir = out_dir / "_shards"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    if shard_dir.exists():
+        shutil.rmtree(shard_dir, ignore_errors=True)
+    shard_dir.mkdir(parents=True, exist_ok=True)
+
+    scenarios = list(_build_scenario_specs().items())
+    n_scen = len(scenarios)
+    n_workers = max(1, min(args.n_workers, n_scen))
+    buckets: list[list[int]] = [[] for _ in range(n_workers)]
+    for i in range(n_scen):
+        buckets[i % n_workers].append(i)
+
+    env = os.environ.copy()
+    env["OMP_NUM_THREADS"] = "2"
+    env["MKL_NUM_THREADS"] = "2"
+    procs = []
+    for w_i, bucket in enumerate(buckets):
+        cmd = [
+            sys.executable,
+            "-u",
+            str(Path(__file__).resolve()),
+            "--processed-dir", str(args.processed_dir),
+            "--ckpt", str(args.ckpt),
+            "--split", args.split,
+            "--scenario-indices", ",".join(str(x) for x in bucket),
+            "--shard-dir", str(shard_dir),
+        ]
+        if args.stub:
+            cmd.append("--stub")
+        procs.append(subprocess.Popen(cmd, env=env))
+
+    for p in procs:
+        rc = p.wait()
+        if rc != 0:
+            raise RuntimeError(f"Evaluation worker failed with exit code {rc}")
+
+    inferencer, models, _, temp, segments, act_names = _load_inferencer_and_data(
+        args.processed_dir, args.ckpt, args.split, args.stub
+    )
+    conformal_q = inferencer.conformal_q
+    abstain_thresh = inferencer.abstain_entropy_threshold
+
+    scenario_summary: dict[str, Any] = {}
+    baseline_table: dict[str, Any] = {}
+    all_fault_true, all_fault_pred = [], []
+    all_events: list[FailureEvent] = []
+    all_win_starts: list[np.ndarray] = []
+    mixed_entropies, mixed_correct = [], []
+
+    healthy_probs: np.ndarray | None = None
+    healthy_preds: np.ndarray | None = None
+    healthy_y: np.ndarray | None = None
+    healthy_overall: dict[str, Any] | None = None
+
+    for s_idx, (scen_name, _) in enumerate(scenarios):
+        with open(shard_dir / f"scen_{s_idx}.json", "r", encoding="utf-8") as f:
+            meta_s = json.load(f)
+        with np.load(shard_dir / f"scen_{s_idx}.npz") as z:
+            probs = z["probs"]
+            argmax_preds = z["argmax_preds"]
+            entropies = z["entropies"]
+            y_s = z["y"]
+            flab_s = z["fault_labels"]
+            pfault_s = z["pred_faults"]
+            w_starts = z["window_starts"]
+
+        baseline_table[scen_name] = meta_s["baselines"]
+        scenario_summary[scen_name] = {
+            "overall": meta_s["overall"],
+            "per_subject": meta_s["per_subject"],
+            "coverage_and_rmse": meta_s["coverage_and_rmse"],
         }
 
         if scen_name == "healthy":
-            healthy_res = res
-            healthy_y = scen_data["y"]
+            healthy_probs = probs
+            healthy_preds = argmax_preds
+            healthy_y = y_s
+            healthy_overall = meta_s["overall"]
 
-        # Aggregate detection and risk-coverage across fault scenarios
-        if faulted_mods:
-            for m_idx, m in enumerate(MODALITIES):
-                all_fault_true.append(scen_data["fault_labels"][:, m_idx])
-                all_fault_pred.append(res["pred_faults"][:, m_idx])
-                all_states_flat.extend(res["pred_states"][m])
-            # Offset window starts uniquely per scenario for detection delay
+        if meta_s["faulted_mods"]:
+            for m_idx in range(len(MODALITIES)):
+                all_fault_true.append(flab_s[:, m_idx])
+                all_fault_pred.append(pfault_s[:, m_idx])
             all_events.extend([
-                FailureEvent(e.modality, e.failure_type, e.onset + s_idx * 10_000_000, e.duration, e.severity, e.params)
-                for e in evs
+                FailureEvent(
+                    e["modality"],
+                    FailureType(e["failure_type"]),
+                    e["onset"] + s_idx * 10_000_000,
+                    e["duration"],
+                    e["severity"],
+                    {},
+                )
+                for e in meta_s["events"]
             ])
             all_win_starts.append(w_starts + s_idx * 10_000_000)
 
-        mixed_entropies.append(res["entropies"])
-        mixed_correct.append((res["argmax_preds"] == scen_data["y"]).astype(np.int64))
+        mixed_entropies.append(entropies)
+        mixed_correct.append((argmax_preds == y_s).astype(np.int64))
 
-    assert healthy_res is not None and healthy_y is not None
+    shutil.rmtree(shard_dir, ignore_errors=True)
+    assert healthy_probs is not None and healthy_preds is not None and healthy_y is not None and healthy_overall is not None
 
-    # Detection F1 & delay on unseen severities
-    y_ft = np.concatenate(all_fault_true)
-    y_fp = np.concatenate(all_fault_pred)
     det_metrics = compute_detection_metrics(
-        y_true_faults=y_ft,
-        y_pred_faults=y_fp,
+        y_true_faults=np.concatenate(all_fault_true),
+        y_pred_faults=np.concatenate(all_fault_pred),
         events=all_events,
         window_starts=np.concatenate(all_win_starts),
         window_len=WINDOW_SAMPLES,
@@ -643,12 +744,10 @@ def main() -> int:
         stride_s=1.0,
     )
 
-    # Risk-coverage across healthy + faulted test stream
     rc_curve = compute_risk_coverage_curve(
         np.concatenate(mixed_entropies), np.concatenate(mixed_correct), n_points=18
     )
 
-    # Uncalibrated vs calibrated ECE on healthy Test
     with torch.no_grad():
         N_h = len(healthy_y)
         scen_h, _, _ = _apply_scenario_to_segments(segments, {}, seed=500)
@@ -657,11 +756,11 @@ def main() -> int:
             end = min(N_h, start + 256)
             b = {m: torch.from_numpy(scen_h[f"obs_{m}"][start:end]) for m in MODALITIES}
             w = torch.ones((end - start, len(MODALITIES)), dtype=torch.float32)
-            mem = [F.softmax(mod(b, weights=w)["logits"], dim=-1) for mod in models]  # type: ignore[arg-type]
+            mem = [F.softmax(mod.classify_only(b, weights=w), dim=-1) for mod in models]
             uncal_probs_list.append(torch.stack(mem, dim=0).mean(dim=0).numpy())
         uncal_probs = np.concatenate(uncal_probs_list, axis=0)
     ece_before = compute_ece(uncal_probs, healthy_y)
-    ece_after = compute_ece(healthy_res["probs"], healthy_y)
+    ece_after = compute_ece(healthy_probs, healthy_y)
 
     recovery = _evaluate_recovery_trajectory(inferencer, segments)
 
@@ -673,7 +772,7 @@ def main() -> int:
         ece_after=ece_after,
         risk_cov=rc_curve,
         y_true_clean=healthy_y,
-        y_pred_clean=healthy_res["argmax_preds"],
+        y_pred_clean=healthy_preds,
         act_names=act_names,
         recovery=recovery,
         detection_summary=det_metrics,
@@ -691,7 +790,7 @@ def main() -> int:
         json.dump(recovery, f, indent=2)
 
     print(f"\nEvaluation complete ({'STUB' if args.stub else 'TRAINED'}). Outputs saved to {out_dir}")
-    print(f"Healthy Test Acc={healthy_res['overall']['argmax_accuracy']:.4f}, Macro-F1={healthy_res['overall']['argmax_macro_f1']:.4f}, ECE={ece_after['ece']:.4f}")
+    print(f"Healthy Test Acc={healthy_overall['argmax_accuracy']:.4f}, Macro-F1={healthy_overall['argmax_macro_f1']:.4f}, ECE={ece_after['ece']:.4f}")
     print(f"Fault Detection Binary F1={det_metrics['binary_fault_f1']:.4f}, Macro-F1={det_metrics['macro_f1']:.4f}, Mean Delay={det_metrics['mean_detection_delay_seconds']} s")
     return 0
 

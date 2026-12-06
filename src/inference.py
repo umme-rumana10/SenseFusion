@@ -55,6 +55,8 @@ class InferenceStepResult:
     predicted_fault_types: dict[str, FailureType]
     output_signals: dict[str, np.ndarray]
     output_std: dict[str, np.ndarray]
+    recon_mean: dict[str, np.ndarray]
+    recon_std_raw: dict[str, np.ndarray]
     flagged_modalities: list[str]
     events: list[dict[str, Any]]
 
@@ -137,6 +139,7 @@ class SenseFusionInferencer:
         ens_recon_mean: dict[str, torch.Tensor] = {}
         ens_recon_logvar: dict[str, torch.Tensor] = {}
         ens_recon_std_np: dict[str, np.ndarray] = {}
+        ens_recon_std_raw_np: dict[str, np.ndarray] = {}
         ens_recon_mean_np: dict[str, np.ndarray] = {}
         for mod in MODALITIES:
             mu_stack = torch.stack(recon_means_list[mod], dim=0)  # (K, 1, T, C)
@@ -148,7 +151,9 @@ class SenseFusionInferencer:
             ens_recon_mean[mod] = mu_bar
             ens_recon_logvar[mod] = torch.log(total_var)
             ens_recon_mean_np[mod] = mu_bar[0].cpu().numpy()
-            ens_recon_std_np[mod] = torch.sqrt(total_var[0]).cpu().numpy() * float(self.conformal_q.get(mod, 1.0))
+            raw_std = torch.sqrt(total_var[0]).cpu().numpy()
+            ens_recon_std_raw_np[mod] = raw_std
+            ens_recon_std_np[mod] = raw_std * float(self.conformal_q.get(mod, 1.0))
 
         # Pass 2: residual-aware reliability -> refined r^(2) and predicted fault types
         p2 = self.reliability_estimator.forward_pass2(
@@ -196,8 +201,8 @@ class SenseFusionInferencer:
         # Ensemble classification under FSM-derived weights + temperature scaling
         member_probs = []
         for model in self.models:
-            out_f = model(batch, weights=w_final)
-            scaled_logits = out_f["logits"] / self.temperature  # type: ignore[operator]
+            logits_k = model.classify_only(batch, weights=w_final)
+            scaled_logits = logits_k / self.temperature
             member_probs.append(F.softmax(scaled_logits, dim=-1))
 
         probs_stack = torch.stack(member_probs, dim=0)  # (K, 1, 12)
@@ -252,6 +257,8 @@ class SenseFusionInferencer:
             predicted_fault_types=pred_faults,
             output_signals=out_signals,
             output_std=ens_recon_std_np,
+            recon_mean=ens_recon_mean_np,
+            recon_std_raw=ens_recon_std_raw_np,
             flagged_modalities=flagged,
             events=events,
         )
