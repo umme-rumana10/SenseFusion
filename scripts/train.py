@@ -52,6 +52,7 @@ from src.models import (
     sample_modality_dropout_mask,
 )
 from src.reliability import (
+    CausalRunningBaseline,
     TwoPassReliabilityEstimator,
     compute_reliability_loss,
     extract_batch_non_residual_features,
@@ -264,10 +265,34 @@ def train_single_member_worker(args: tuple[int, int, int, int, int, str, str]) -
     }
 
 
+def _compute_sequential_drift_zscores(
+    obs_arrays: dict[str, np.ndarray],
+    subject_ids: np.ndarray,
+    fault_labels: np.ndarray | None = None,
+) -> dict[str, np.ndarray]:
+    """Simulate exact causal running baseline drift z-scores across sequential windows."""
+    N = len(subject_ids)
+    dz = {m: np.zeros(N, dtype=np.float32) for m in MODALITIES}
+    baseline = CausalRunningBaseline()
+    prev_sid = None
+    for i in range(N):
+        sid = int(subject_ids[i])
+        if sid != prev_sid:
+            baseline.reset()
+            prev_sid = sid
+        for m_idx, mod in enumerate(MODALITIES):
+            win = obs_arrays[mod][i]
+            dz[mod][i] = baseline.drift_zscore(mod, win)
+            is_healthy = True if fault_labels is None else (int(fault_labels[i, m_idx]) == int(FailureType.HEALTHY))
+            if is_healthy:
+                baseline.update(mod, win)
+    return dz
+
+
 def train_reliability_and_calibrate(
     models: list[SenseFusionNet],
     processed_dir: Path,
-    num_threads: int = 4,
+    num_threads: int = 2,
 ) -> tuple[TwoPassReliabilityEstimator, dict[str, Any]]:
     """Train Pass-1 & Pass-2 reliability scorers on TRAIN and calibrate on VAL."""
     torch.set_num_threads(num_threads)
@@ -281,14 +306,19 @@ def train_reliability_and_calibrate(
     # Materialize 2 rich faulted views of train streams for fast scorer training
     mat_a = _materialize_no_delay(train_segs, seed=1001, fault_coverage_prob=0.65, dropout_prob=0.25)
     mat_b = _materialize_no_delay(train_segs, seed=2002, fault_coverage_prob=0.65, dropout_prob=0.25)
+
+    dz_a = _compute_sequential_drift_zscores({m: mat_a[f"obs_{m}"] for m in MODALITIES}, mat_a["subject_id"], mat_a["fault_labels"])
+    dz_b = _compute_sequential_drift_zscores({m: mat_b[f"obs_{m}"] for m in MODALITIES}, mat_b["subject_id"], mat_b["fault_labels"])
+    dz_all = {m: np.concatenate([dz_a[m], dz_b[m]], axis=0) for m in MODALITIES}
+
     combined = {k: np.concatenate([mat_a[k], mat_b[k]], axis=0) for k in mat_a}
 
     obs_dict = {m: torch.from_numpy(combined[f"obs_{m}"]) for m in MODALITIES}
     flab_all = torch.from_numpy(combined["fault_labels"])
 
-    # Compute Pass-1 non-residual features once (instantaneous in numpy)
-    print("Extracting Pass-1 quality features for reliability training...", flush=True)
-    non_res_all = extract_batch_non_residual_features(obs_dict)
+    # Compute Pass-1 non-residual features with real causal drift z-scores
+    print("Extracting Pass-1 quality features (with causal drift z-scores) for reliability training...", flush=True)
+    non_res_all = extract_batch_non_residual_features(obs_dict, drift_zscores=dz_all)
 
     # Train Pass-1 scorer (12 fast MLP epochs)
     n_total = len(flab_all)
@@ -323,16 +353,26 @@ def train_reliability_and_calibrate(
         m.eval()
 
     eval_loader = DataLoader(
-        TensorDataset(obs_dict["HAND"], obs_dict["CHEST"], obs_dict["ANKLE"], obs_dict["HR"]),
+        TensorDataset(
+            obs_dict["HAND"],
+            obs_dict["CHEST"],
+            obs_dict["ANKLE"],
+            obs_dict["HR"],
+            torch.from_numpy(dz_all["HAND"]),
+            torch.from_numpy(dz_all["CHEST"]),
+            torch.from_numpy(dz_all["ANKLE"]),
+            torch.from_numpy(dz_all["HR"]),
+        ),
         batch_size=256,
         shuffle=False,
     )
     recon_mu_buf: dict[str, list[torch.Tensor]] = {m: [] for m in MODALITIES}
     recon_lv_buf: dict[str, list[torch.Tensor]] = {m: [] for m in MODALITIES}
     with torch.no_grad():
-        for h, c, a, hr in eval_loader:
+        for h, c, a, hr, dz_h, dz_c, dz_a_t, dz_hr in eval_loader:
             b_obs = {"HAND": h, "CHEST": c, "ANKLE": a, "HR": hr}
-            p1 = est.forward_pass1(b_obs)
+            b_dz = {"HAND": dz_h.numpy(), "CHEST": dz_c.numpy(), "ANKLE": dz_a_t.numpy(), "HR": dz_hr.numpy()}
+            p1 = est.forward_pass1(b_obs, drift_zscores=b_dz)
             w1 = p1["pass1_weights"]  # type: ignore[assignment]
             mu_acc = {m: torch.zeros((len(h), 100, models[0].target_channels[m])) for m in MODALITIES}
             var_acc = {m: torch.zeros_like(mu_acc[m]) for m in MODALITIES}
@@ -353,7 +393,9 @@ def train_reliability_and_calibrate(
 
     recon_mu_all = {m: torch.cat(recon_mu_buf[m], dim=0) for m in MODALITIES}
     recon_lv_all = {m: torch.cat(recon_lv_buf[m], dim=0) for m in MODALITIES}
-    full_all = extract_batch_quality_features(obs_dict, recon_mean=recon_mu_all, recon_logvar=recon_lv_all)
+    full_all = extract_batch_quality_features(
+        obs_dict, recon_mean=recon_mu_all, recon_logvar=recon_lv_all, drift_zscores=dz_all
+    )
 
     ds_p2 = TensorDataset(full_all["HAND"], full_all["CHEST"], full_all["ANKLE"], full_all["HR"], flab_all)
     loader_p2 = DataLoader(ds_p2, batch_size=256, shuffle=True)
@@ -383,9 +425,19 @@ def train_reliability_and_calibrate(
 
     def _collect_val_logits_and_recon(
         v_obs: dict[str, torch.Tensor],
+        v_dz: dict[str, np.ndarray],
     ) -> tuple[np.ndarray, np.ndarray, dict[str, np.ndarray], dict[str, np.ndarray]]:
         v_loader = DataLoader(
-            TensorDataset(v_obs["HAND"], v_obs["CHEST"], v_obs["ANKLE"], v_obs["HR"]),
+            TensorDataset(
+                v_obs["HAND"],
+                v_obs["CHEST"],
+                v_obs["ANKLE"],
+                v_obs["HR"],
+                torch.from_numpy(v_dz["HAND"]),
+                torch.from_numpy(v_dz["CHEST"]),
+                torch.from_numpy(v_dz["ANKLE"]),
+                torch.from_numpy(v_dz["HR"]),
+            ),
             batch_size=256,
             shuffle=False,
         )
@@ -395,11 +447,11 @@ def train_reliability_and_calibrate(
         rstd = {m: [] for m in MODALITIES}
         est.eval()
         with torch.no_grad():
-            for h, c, a, hr in v_loader:
+            for h, c, a, hr, dz_h, dz_c, dz_a_t, dz_hr in v_loader:
                 b = {"HAND": h, "CHEST": c, "ANKLE": a, "HR": hr}
-                p1 = est.forward_pass1(b)
+                b_dz = {"HAND": dz_h.numpy(), "CHEST": dz_c.numpy(), "ANKLE": dz_a_t.numpy(), "HR": dz_hr.numpy()}
+                p1 = est.forward_pass1(b, drift_zscores=b_dz)
                 w1 = p1["pass1_weights"]  # type: ignore[assignment]
-                # Get pass1 reconstructions for pass2 scoring
                 mu1 = {m: [] for m in MODALITIES}
                 var1 = {m: [] for m in MODALITIES}
                 for model in models:
@@ -416,13 +468,12 @@ def train_reliability_and_calibrate(
                     )
                     for m in MODALITIES
                 }
-                p2 = est.forward_pass2(b, ens_mu1, {m: torch.log(v) for m, v in ens_var1.items()})
+                p2 = est.forward_pass2(b, ens_mu1, {m: torch.log(v) for m, v in ens_var1.items()}, drift_zscores=b_dz)
                 w2 = p2["weights"]  # type: ignore[assignment]
 
                 mem_logits = []
                 for model in models:
-                    of = model(b, weights=w2)
-                    mem_logits.append(of["logits"])  # type: ignore[arg-type]
+                    mem_logits.append(model.classify_only(b, weights=w2))
                 l_stack = torch.stack(mem_logits, dim=0)  # (K, B, C)
                 mean_logits = l_stack.mean(dim=0)
                 mean_probs = F.softmax(l_stack, dim=-1).mean(dim=0)
@@ -438,8 +489,10 @@ def train_reliability_and_calibrate(
             {m: np.concatenate(rstd[m], axis=0) for m in MODALITIES},
         )
 
-    val_logits_c, val_probs_c, val_rmu_c, val_rstd_c = _collect_val_logits_and_recon(val_obs_clean)
-    val_logits_f, _, _, _ = _collect_val_logits_and_recon(val_obs_fault)
+    val_dz_c = _compute_sequential_drift_zscores({m: val_clean[m].astype(np.float32) for m in MODALITIES}, val_clean["subject_id"])
+    val_dz_f = _compute_sequential_drift_zscores({m: val_fault_mat[f"obs_{m}"] for m in MODALITIES}, val_fault_mat["subject_id"], val_fault_mat["fault_labels"])
+    val_logits_c, val_probs_c, val_rmu_c, val_rstd_c = _collect_val_logits_and_recon(val_obs_clean, val_dz_c)
+    val_logits_f, _, _, _ = _collect_val_logits_and_recon(val_obs_fault, val_dz_f)
 
     all_val_logits = np.concatenate([val_logits_c, val_logits_f], axis=0)
     all_val_y = np.concatenate([val_y_clean, val_y_fault], axis=0)
@@ -618,7 +671,7 @@ def main() -> int:
         models.append(m)
 
     t_rel0 = time.perf_counter()
-    est, cal_info = train_reliability_and_calibrate(models, args.processed_dir, num_threads=4)
+    est, cal_info = train_reliability_and_calibrate(models, args.processed_dir, num_threads=2)
     rel_wall_s = time.perf_counter() - t_rel0
 
     # Save single compact deployable bundle (< 50 MB) for GitHub & Streamlit dashboard
